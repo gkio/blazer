@@ -142,9 +142,9 @@ impl Snapshot for Detector {
         };
         let item = Item {
             key: format!("{ID}:{url}"),
+            icon: Icon::website(&url).unwrap_or_else(|| Icon::from_spec(&self.icon)),
             title: url,
             subtitle: None,
-            icon: Icon::from_spec(&self.icon),
             kind: self.kind.clone(),
             accessories: Vec::new(),
             primary_action: OPEN_TITLE.to_owned(),

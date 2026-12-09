@@ -55,6 +55,16 @@ pub enum Icon {
 }
 
 impl Icon {
+    /// The site's icon for an http(s) URL (the shell shows its favicon).
+    pub fn website(url: &str) -> Option<Self> {
+        let scheme = url.split_once("://")?.0;
+        (scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("http")).then(|| {
+            Self::Url {
+                url: url.to_owned(),
+            }
+        })
+    }
+
     /// An icon as written in the config: `bundled:<name>` (shipped with the
     /// app), `file:<path>` (an app's or a file's icon), otherwise an SF
     /// Symbol name.

@@ -331,18 +331,16 @@ fallbacks = ["Search Google"]
 # Each link is a root item. `link` is a URL, deep link or path; placeholders
 # such as {argument name="query"}, {clipboard} or {date} are filled in when it
 # opens (values are URL-encoded for URLs and deep links, as typed for paths).
-# Optional: open_with = "<bundle id or app path>", icon = "<SF Symbol>",
-# alias = "gh" (type "gh serde" to run the link with "serde").
+# Optional: open_with = "<bundle id or app path>", icon (web links default to
+# the site's icon), alias = "gh" (type "gh serde" to run the link with "serde").
 [[providers.quicklinks.links]]
 name = "Search Google"
 link = "https://www.google.com/search?q={argument name=\"query\"}"
-icon = "magnifyingglass"
 alias = "g"
 
 [[providers.quicklinks.links]]
 name = "Search GitHub"
 link = "https://github.com/search?q={argument name=\"query\"}"
-icon = "chevron.left.forwardslash.chevron.right"
 alias = "gh"
 
 [providers.url]

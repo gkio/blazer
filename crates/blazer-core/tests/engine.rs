@@ -1340,3 +1340,31 @@ fn an_image_clip_is_titled_with_its_size() {
     });
     assert_eq!(clipboard_titles(&f.engine, ""), ["Image (1620×1100)"]);
 }
+
+#[test]
+fn web_items_show_their_site_icon() {
+    use blazer_core::model::Icon;
+    let f = Fixture::new();
+    let icon = |q: &str| {
+        f.engine
+            .query(q)
+            .materialised()
+            .into_iter()
+            .flat_map(|s| s.items)
+            .next()
+            .map(|i| i.icon)
+    };
+    let url = |u: &str| Some(Icon::Url { url: u.to_owned() });
+    assert_eq!(
+        (
+            icon("search google"),
+            icon("gh serde"),
+            icon("docs.rs/serde")
+        ),
+        (
+            url("https://www.google.com/search?q={argument name=\"query\"}"),
+            url("https://github.com/search?q={argument name=\"query\"}"),
+            url("https://docs.rs/serde"),
+        )
+    );
+}

@@ -24,7 +24,7 @@ config_reload_debounce_ms = 300
 # the system's typography. Colors, selection and materials are stock AppKit.
 glass_style = "regular"
 corner_radius = 26
-window_width = 680
+window_width = 750
 window_top_ratio = 0.25
 max_visible_rows = 8
 search_bar_height = 56

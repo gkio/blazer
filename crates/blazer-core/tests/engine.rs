@@ -1159,9 +1159,11 @@ fn earlier_copies_come_from_history() {
     let f = Fixture::new();
     f.engine.capture_clipboard(copy(1, "older"));
     f.engine.capture_clipboard(copy(2, "newer"));
-    let body = type_keys(&f.engine, "x ;old").unwrap().body;
-    assert!(
-        matches!(&body, ExpansionBody::Ready(i) if i.text == "older"),
-        "{body:?}"
-    );
+    type_keys(&f.engine, "x ;old").unwrap();
+    let injection = f
+        .engine
+        .snippets()
+        .complete(&[], &["newer".to_owned()], None)
+        .unwrap();
+    assert_eq!(injection.text, "older");
 }

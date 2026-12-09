@@ -302,10 +302,11 @@ impl Snippets {
             clipboard: snippet.template.uses(Kind::Clipboard),
             selection: snippet.template.uses(Kind::Selection),
         };
-        // The current clipboard must come from the live pasteboard, so such
-        // snippets ask the shell for it like for arguments.
+        // Clipboard snippets ask the shell, like for arguments: the current
+        // clipboard must come from the live pasteboard, and reading history
+        // (possibly a file) must stay off this keystroke path.
         let body =
-            if snippet.template.arguments().is_empty() && !snippet.template.uses_live_clipboard() {
+            if snippet.template.arguments().is_empty() && !snippet.template.uses(Kind::Clipboard) {
                 let history = self.inner.history();
                 let context = RenderContext {
                     library: &library,

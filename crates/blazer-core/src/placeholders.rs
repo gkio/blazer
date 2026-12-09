@@ -209,6 +209,15 @@ impl Template {
         &self.arguments
     }
 
+    /// Whether the template reads the current clipboard (`{clipboard}` or
+    /// `offset=0`), which only the live pasteboard knows for sure.
+    pub fn uses_live_clipboard(&self) -> bool {
+        self.parts.iter().any(|p| {
+            matches!(p, Part::Placeholder(ph) if ph.kind == Kind::Clipboard
+                && ph.attrs.get("offset").is_none_or(|o| o.trim() == "0"))
+        })
+    }
+
     pub fn uses(&self, kind: Kind) -> bool {
         self.parts
             .iter()

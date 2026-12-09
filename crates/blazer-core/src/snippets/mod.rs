@@ -302,34 +302,40 @@ impl Snippets {
             clipboard: snippet.template.uses(Kind::Clipboard),
             selection: snippet.template.uses(Kind::Selection),
         };
-        let body = if snippet.template.arguments().is_empty() {
-            let history = self.inner.history();
-            let context = RenderContext {
-                library: &library,
-                clipboard: Clipboard::History(history.as_deref()),
-                selection: None,
-                formats: &settings.formats,
+        // The current clipboard must come from the live pasteboard, so such
+        // snippets ask the shell for it like for arguments.
+        let body =
+            if snippet.template.arguments().is_empty() && !snippet.template.uses_live_clipboard() {
+                let history = self.inner.history();
+                let context = RenderContext {
+                    library: &library,
+                    clipboard: Clipboard {
+                        live: &[],
+                        history: history.as_deref(),
+                    },
+                    selection: None,
+                    formats: &settings.formats,
+                };
+                match snippet.template.render(&context, &[], Encoding::Plain) {
+                    Ok(rendered) => ExpansionBody::Ready(inject(
+                        &rendered,
+                        fired.case,
+                        fired.suffix,
+                        settings.injection.paste_threshold,
+                    )),
+                    Err(RenderError::EmptyClipboard | RenderError::NoSelection) => {
+                        pending(&mut typing);
+                        needs_input(&[])
+                    }
+                    Err(e) => {
+                        log::warn!("snippet {} not expanded: {e}", snippet.key);
+                        return None;
+                    }
+                }
+            } else {
+                pending(&mut typing);
+                needs_input(snippet.template.arguments())
             };
-            match snippet.template.render(&context, &[], Encoding::Plain) {
-                Ok(rendered) => ExpansionBody::Ready(inject(
-                    &rendered,
-                    fired.case,
-                    fired.suffix,
-                    settings.injection.paste_threshold,
-                )),
-                Err(RenderError::EmptyClipboard | RenderError::NoSelection) => {
-                    pending(&mut typing);
-                    needs_input(&[])
-                }
-                Err(e) => {
-                    log::warn!("snippet {} not expanded: {e}", snippet.key);
-                    return None;
-                }
-            }
-        } else {
-            pending(&mut typing);
-            needs_input(snippet.template.arguments())
-        };
         Some(Expansion {
             key: snippet.key.clone(),
             backspaces: fired.backspaces,
@@ -381,10 +387,9 @@ impl Snippets {
         let history = self.inner.history();
         let context = RenderContext {
             library: &pending.library,
-            clipboard: if clipboard.is_empty() {
-                Clipboard::History(history.as_deref())
-            } else {
-                Clipboard::Given(clipboard)
+            clipboard: Clipboard {
+                live: clipboard,
+                history: history.as_deref(),
             },
             selection,
             formats: &settings.formats,
@@ -408,7 +413,10 @@ impl Snippets {
         let history = self.inner.history();
         let context = RenderContext {
             library: &library,
-            clipboard: Clipboard::History(history.as_deref()),
+            clipboard: Clipboard {
+                live: &[],
+                history: history.as_deref(),
+            },
             selection: None,
             formats: &settings.formats,
         };
@@ -460,9 +468,13 @@ impl Inner {
     }
 }
 
-enum Clipboard<'a> {
-    Given(&'a [String]),
-    History(Option<&'a dyn ClipboardHistory>),
+/// Clipboard texts for rendering: the live pasteboard as the shell read it
+/// (newest first; offset 0 is the current clipboard), then history for
+/// offsets beyond it. History alone can be stale: the last copy may have
+/// been concealed, ignored, an image, or made while history was paused.
+struct Clipboard<'a> {
+    live: &'a [String],
+    history: Option<&'a dyn ClipboardHistory>,
 }
 
 struct RenderContext<'a> {
@@ -474,10 +486,12 @@ struct RenderContext<'a> {
 
 impl Context for RenderContext<'_> {
     fn clipboard(&self, offset: usize) -> Option<String> {
-        match &self.clipboard {
-            Clipboard::Given(texts) => texts.get(offset).cloned(),
-            Clipboard::History(history) => history.and_then(|h| h.text(offset)),
-        }
+        let clipboard = &self.clipboard;
+        clipboard
+            .live
+            .get(offset)
+            .cloned()
+            .or_else(|| clipboard.history.and_then(|h| h.text(offset)))
     }
 
     fn selection(&self) -> Option<String> {

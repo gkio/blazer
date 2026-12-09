@@ -168,6 +168,16 @@ keyword = ";hi"
 text = "Hello {argument name=\"who\"}!"
 
 [[snippets]]
+name = "Paste Clipboard"
+keyword = ";cb"
+text = "pasted: {clipboard}"
+
+[[snippets]]
+name = "Previous Copy"
+keyword = ";old"
+text = "{clipboard offset=1}"
+
+[[snippets]]
 name = "Shrug"
 keyword = "shrug"
 word = true
@@ -1110,4 +1120,48 @@ fn an_unknown_fallback_is_a_config_error() {
         "test",
     );
     assert!(err.is_err());
+}
+
+/// The current clipboard comes from the live pasteboard: history can be
+/// stale (a concealed, ignored or image copy, or a paused history).
+#[test]
+fn a_clipboard_snippet_asks_the_shell_for_the_live_pasteboard() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "recorded"));
+    let body = type_keys(&f.engine, "x ;cb").unwrap().body;
+    assert!(
+        matches!(
+            body,
+            ExpansionBody::NeedsInput {
+                clipboard: true,
+                ..
+            }
+        ),
+        "{body:?}"
+    );
+}
+
+#[test]
+fn the_live_pasteboard_fills_the_current_clipboard() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "recorded"));
+    type_keys(&f.engine, "x ;cb").unwrap();
+    let injection = f
+        .engine
+        .snippets()
+        .complete(&[], &["live".to_owned()], None)
+        .unwrap();
+    assert_eq!(injection.text, "pasted: live");
+}
+
+#[test]
+fn earlier_copies_come_from_history() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "older"));
+    f.engine.capture_clipboard(copy(2, "newer"));
+    let body = type_keys(&f.engine, "x ;old").unwrap().body;
+    assert!(
+        matches!(&body, ExpansionBody::Ready(i) if i.text == "older"),
+        "{body:?}"
+    );
 }

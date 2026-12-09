@@ -21,13 +21,58 @@ pub struct Item {
     pub arguments: Vec<Argument>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Icon {
-    File { path: String },
-    Image { path: String },
-    Symbol { name: String },
-    Emoji { text: String },
-    Url { url: String },
+    /// The icon of an app or any file/folder at `path`.
+    File {
+        path: String,
+    },
+    Image {
+        path: String,
+    },
+    /// SF Symbol.
+    Symbol {
+        name: String,
+    },
+    Emoji {
+        text: String,
+    },
+    Url {
+        url: String,
+    },
+    /// An image shipped with the app, by name.
+    Bundled {
+        name: String,
+    },
+    /// A screen diagram highlighting an area (window layouts): a rect in
+    /// units of the usable screen, origin top-left.
+    Layout {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
+}
+
+impl Icon {
+    /// An icon as written in the config: `bundled:<name>` (shipped with the
+    /// app), `file:<path>` (an app's or a file's icon), otherwise an SF
+    /// Symbol name.
+    pub fn from_spec(spec: &str) -> Self {
+        if let Some(name) = spec.strip_prefix("bundled:") {
+            Self::Bundled {
+                name: name.to_owned(),
+            }
+        } else if let Some(path) = spec.strip_prefix("file:") {
+            Self::File {
+                path: path.to_owned(),
+            }
+        } else {
+            Self::Symbol {
+                name: spec.to_owned(),
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

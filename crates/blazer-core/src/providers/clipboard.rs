@@ -90,12 +90,12 @@ impl Snapshot for View {
             Kind::Files => preview().map(|path| Icon::File { path }),
             Kind::Link | Kind::Text => None,
         }
-        .unwrap_or_else(|| Icon::Symbol {
-            name: if entry.kind == Kind::Link {
-                look.link_icon.clone()
+        .unwrap_or_else(|| {
+            Icon::from_spec(if entry.kind == Kind::Link {
+                &look.link_icon
             } else {
-                look.text_icon.clone()
-            },
+                &look.text_icon
+            })
         });
         let mut accessories = Vec::new();
         if entry.pinned {
@@ -145,9 +145,7 @@ impl ClipboardProvider {
                 scope: Some(Scope {
                     title: config.title.clone(),
                     placeholder: config.placeholder.clone(),
-                    icon: Icon::Symbol {
-                        name: config.icon.clone(),
-                    },
+                    icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
                 }),

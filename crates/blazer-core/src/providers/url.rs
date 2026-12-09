@@ -144,9 +144,7 @@ impl Snapshot for Detector {
             key: format!("{ID}:{url}"),
             title: url,
             subtitle: None,
-            icon: Icon::Symbol {
-                name: self.icon.clone(),
-            },
+            icon: Icon::from_spec(&self.icon),
             kind: self.kind.clone(),
             accessories: Vec::new(),
             primary_action: OPEN_TITLE.to_owned(),

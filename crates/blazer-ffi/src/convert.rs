@@ -141,6 +141,18 @@ impl From<core::Icon> for Icon {
             core::Icon::Symbol { name } => Self::Symbol { name },
             core::Icon::Emoji { text } => Self::Emoji { text },
             core::Icon::Url { url } => Self::Url { url },
+            core::Icon::Bundled { name } => Self::Bundled { name },
+            core::Icon::Layout {
+                x,
+                y,
+                width,
+                height,
+            } => Self::Layout {
+                x,
+                y,
+                width,
+                height,
+            },
         }
     }
 }

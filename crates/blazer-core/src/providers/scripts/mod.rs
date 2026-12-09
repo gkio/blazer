@@ -409,9 +409,7 @@ fn load(path: PathBuf, settings: &Settings) -> Option<Script> {
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
     });
     let icon = command.icon.as_deref().map_or_else(
-        || Icon::Symbol {
-            name: settings.default_icon.clone(),
-        },
+        || Icon::from_spec(&settings.default_icon),
         |icon| resolve_icon(icon, dir),
     );
     let mut fields = vec![(Haystack::new(&command.title), 1.0)];

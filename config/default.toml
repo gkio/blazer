@@ -77,6 +77,11 @@ frecency_write_delay_ms = 2000
 # relative to titles.
 keyword_weight = 0.8
 
+# Icons, wherever an `icon` is set: an SF Symbol name ("terminal"),
+# "bundled:<name>" for an image shipped with the app, or "file:<path>" for
+# the icon of an app or file ("file:/System/Applications/Calculator.app").
+# Window actions without an icon show a diagram of where the window goes.
+
 [providers.apps]
 section_title = "Applications"
 weight = 1.0
@@ -116,7 +121,7 @@ section_title = "Script Commands"
 weight = 1.0
 kind = "Script Command"
 # Shown for scripts without @blazer.icon.
-icon = "terminal"
+icon = "bundled:script-commands"
 max_depth = 5
 directories = ["~/.config/blazer/scripts"]
 # Files with these extensions are never scripts (icons, docs, data).
@@ -136,7 +141,7 @@ section_title = "Emoji & Symbols"
 # The root command that opens the picker.
 title = "Search Emoji & Symbols"
 placeholder = "Search emoji and symbols"
-icon = "face.smiling"
+icon = "bundled:emoji-symbols"
 # Also list emoji in the root search (off: they would crowd out apps).
 in_root = false
 # How the scope shows its items: "list", "grid" or "preview" (list + preview).
@@ -154,7 +159,7 @@ kind = "Snippet"
 # The "Search Snippets" command: paste or copy a snippet by name.
 title = "Search Snippets"
 placeholder = "Search snippets..."
-icon = "text.quote"
+icon = "bundled:snippets"
 in_root = false
 # How the scope shows its items: "list", "grid" or "preview" (list + preview).
 layout = "preview"
@@ -201,7 +206,7 @@ section_title = "Clipboard"
 # Root command that opens the history, and the search field inside it.
 title = "Clipboard History"
 placeholder = "Search clipboard history"
-icon = "doc.on.clipboard"
+icon = "bundled:clipboard-history"
 # Also search clips from the root search.
 in_root = false
 # How the scope shows its items: "list", "grid" or "preview" (list + preview).
@@ -297,7 +302,7 @@ link_icon = "link"
 weight = 1.0
 section_title = "Quicklinks"
 kind = "Quicklink"
-icon = "link"
+icon = "bundled:quicklinks"
 argument_label = "Argument"
 # Links offered when nothing matches, in order, with the query as argument.
 fallbacks = ["Search Google"]
@@ -478,18 +483,9 @@ eighth = "Eighth {n}"
 twelfth = "Twelfth {n}"
 sixteenth = "Sixteenth {n}"
 
+# Icons for actions whose result depends on the window; the others show a
+# diagram of where the window goes unless an icon is set here.
 [providers.windows.icons]
-left-half = "rectangle.lefthalf.inset.filled"
-right-half = "rectangle.righthalf.inset.filled"
-top-half = "rectangle.tophalf.inset.filled"
-bottom-half = "rectangle.bottomhalf.inset.filled"
-top-left = "rectangle.inset.topleft.filled"
-top-right = "rectangle.inset.topright.filled"
-bottom-left = "rectangle.inset.bottomleft.filled"
-bottom-right = "rectangle.inset.bottomright.filled"
-first-third = "rectangle.leftthird.inset.filled"
-last-third = "rectangle.rightthird.inset.filled"
-maximize = "arrow.up.left.and.arrow.down.right"
 center = "rectangle.center.inset.filled"
 next-display = "rectangle.portrait.and.arrow.right"
 previous-display = "rectangle.portrait.and.arrow.forward"

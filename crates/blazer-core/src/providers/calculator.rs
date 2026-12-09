@@ -135,9 +135,7 @@ impl Snapshot for Calculator {
             key: format!("{ID}:{answer}"),
             title: answer,
             subtitle: Some(query.raw.clone()),
-            icon: Icon::Symbol {
-                name: self.icon.clone(),
-            },
+            icon: Icon::from_spec(&self.icon),
             kind: self.kind.clone(),
             accessories: Vec::new(),
             primary_action: COPY_TITLE.to_owned(),

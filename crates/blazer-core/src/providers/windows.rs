@@ -17,7 +17,7 @@ struct Entry {
     key: String,
     id: String,
     title: String,
-    icon: String,
+    icon: Icon,
     fields: [(Haystack, f32); 1],
 }
 
@@ -45,9 +45,7 @@ impl Snapshot for Catalog {
             key: entry.key.clone(),
             title: entry.title.clone(),
             subtitle: None,
-            icon: Icon::Symbol {
-                name: entry.icon.clone(),
-            },
+            icon: entry.icon.clone(),
             kind: self.kind.clone(),
             accessories: Vec::new(),
             primary_action: ARRANGE_TITLE.to_owned(),
@@ -68,13 +66,15 @@ impl WindowsProvider {
             (windows::Action::Layout(index), layout.name.clone())
         });
         let builtins = windows::Action::builtins().map(|action| (action, title(config, action)));
+        // Settings were validated when the config loaded.
+        let settings = windows::Settings::from_config(config).ok();
         let entries = builtins
             .chain(layouts)
-            .map(|(action, title)| (action.to_string(), title))
-            .filter(|(id, _)| !config.hidden.contains(id))
-            .map(|(id, title)| Entry {
+            .map(|(action, title)| (action, action.to_string(), title))
+            .filter(|(_, id, _)| !config.hidden.contains(id))
+            .map(|(action, id, title)| Entry {
                 key: format!("{ID}:{id}"),
-                icon: config.icons.get(&id).unwrap_or(&config.icon).clone(),
+                icon: icon(config, settings.as_ref(), action, &id),
                 fields: [(Haystack::new(&title), 1.0)],
                 id,
                 title,
@@ -137,6 +137,28 @@ impl Provider for WindowsProvider {
             other => Err(ProviderError::UnknownAction(other.to_owned())),
         }
     }
+}
+
+/// A diagram of the area the action gives a window; a configured icon for
+/// actions whose result depends on the window.
+fn icon(
+    config: &WindowsConfig,
+    settings: Option<&windows::Settings>,
+    action: windows::Action,
+    id: &str,
+) -> Icon {
+    if let Some(configured) = config.icons.get(id) {
+        return Icon::from_spec(configured);
+    }
+    settings.and_then(|s| windows::area(action, s)).map_or_else(
+        || Icon::from_spec(&config.icon),
+        |area| Icon::Layout {
+            x: area.x,
+            y: area.y,
+            width: area.width,
+            height: area.height,
+        },
+    )
 }
 
 #[cfg(test)]

@@ -182,9 +182,7 @@ impl GlyphsProvider {
                 scope: Some(Scope {
                     title: config.title.clone(),
                     placeholder: config.placeholder.clone(),
-                    icon: Icon::Symbol {
-                        name: config.icon.clone(),
-                    },
+                    icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
                 }),

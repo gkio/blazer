@@ -361,9 +361,7 @@ fn build(config: &QuicklinkConfig, settings: &QuicklinksConfig) -> Link {
         source: config.link.clone(),
         encoding: encoding_for(&config.link),
         app: config.open_with.clone(),
-        icon: Icon::Symbol {
-            name: config.icon.clone().unwrap_or_else(|| settings.icon.clone()),
-        },
+        icon: Icon::from_spec(config.icon.as_deref().unwrap_or(&settings.icon)),
         arguments,
         fields,
         template,

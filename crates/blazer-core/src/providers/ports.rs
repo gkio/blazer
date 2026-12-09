@@ -161,9 +161,7 @@ impl Snapshot for Index {
             title: render(&settings.title_format, port),
             subtitle: Some(render(&settings.subtitle_format, port)),
             icon: port.app_bundle().map_or_else(
-                || Icon::Symbol {
-                    name: settings.icon.clone(),
-                },
+                || Icon::from_spec(&settings.icon),
                 |bundle| Icon::File {
                     path: bundle.to_owned(),
                 },
@@ -230,9 +228,7 @@ impl PortsProvider {
                 scope: Some(Scope {
                     title: config.title.clone(),
                     placeholder: config.placeholder.clone(),
-                    icon: Icon::Symbol {
-                        name: config.icon.clone(),
-                    },
+                    icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
                 }),

@@ -46,6 +46,18 @@ pub enum Icon {
     Url {
         url: String,
     },
+    /// An image shipped with the app, by name (the app's resources).
+    Bundled {
+        name: String,
+    },
+    /// A screen diagram highlighting an area (window layouts): a rect in
+    /// units (0...1) of the usable screen, origin top-left.
+    Layout {
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+    },
 }
 
 #[derive(Debug, Clone, uniffi::Enum)]

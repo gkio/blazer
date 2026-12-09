@@ -76,6 +76,34 @@ impl Target {
     }
 }
 
+/// The area `action` gives any window, as fractions of the usable screen
+/// with the origin at the top left (for icons), or `None` when the result
+/// depends on the window itself (center, larger, move, display moves...).
+pub fn area(action: Action, settings: &Settings) -> Option<Rect> {
+    // Any landscape screen works: the result is normalised.
+    const SCREEN: Rect = Rect::new(0.0, 0.0, 1600.0, 1000.0);
+    let place = |window: Rect| {
+        calculate(&Input {
+            action,
+            window,
+            visible: SCREEN,
+            repeat: None,
+            settings,
+        })
+        .map(|placement| placement.frame)
+    };
+    let frame = place(Rect::new(100.0, 100.0, 500.0, 300.0))?;
+    let other = place(Rect::new(700.0, 400.0, 800.0, 500.0))?;
+    (frame == other).then(|| {
+        Rect::new(
+            frame.x / SCREEN.width,
+            (SCREEN.max_y() - frame.max_y()) / SCREEN.height,
+            frame.width / SCREEN.width,
+            frame.height / SCREEN.height,
+        )
+    })
+}
+
 /// Compute `action` for the window, record it for repeats and restore, and
 /// return the target. `None`: nothing to do (unknown layout, a single
 /// screen for next display, restore with no history, smaller than allowed).

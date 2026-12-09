@@ -346,3 +346,14 @@ fn portrait_screens_split_thirds_from_the_top() {
     .frame;
     assert_eq!(frame, r(0.0, 1067.0, 900.0, 533.0));
 }
+
+#[test]
+fn icon_area_is_a_unit_rect_from_the_top_left() {
+    let s = Settings::from_config(&defaults()).unwrap();
+    let area =
+        |id: &str| area(Action::parse(id).unwrap(), &s).map(|r| (r.x, r.y, r.width, r.height));
+    assert_eq!(
+        (area("left-half"), area("top-half"), area("center")),
+        (Some((0.0, 0.0, 0.5, 1.0)), Some((0.0, 0.0, 1.0, 0.5)), None)
+    );
+}

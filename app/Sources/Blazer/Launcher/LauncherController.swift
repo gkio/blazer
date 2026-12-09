@@ -37,6 +37,7 @@ final class LauncherController: NSObject {
     private var outsideClicks: Any?
     /// The item whose arguments the search field shows.
     private var argumentsKey: String?
+    private var previewTask: Task<Void, Never>?
     /// What the shown results answer.
     private var shownQuery: QueryIdentity?
 
@@ -207,7 +208,27 @@ final class LauncherController: NSObject {
 
     private func selectionChanged(_ index: Int?) {
         showArguments(of: index)
-        if view.layout == .listWithPreview { view.preview.show(index.flatMap(results.preview(at:))) }
+        if view.layout == .listWithPreview { showPreview(of: index) }
+    }
+
+    /// The engine's preview can take milliseconds (a large clip is read from
+    /// disk), so it is fetched off the main thread. The pane keeps showing
+    /// the previous item until the new one is ready, and a result arriving
+    /// after the selection moved on is dropped.
+    private func showPreview(of index: Int?) {
+        previewTask?.cancel()
+        guard let index, let key = results.item(at: index)?.key else {
+            view.preview.show(nil)
+            return
+        }
+        let results = self.results
+        previewTask = Task { [weak self, engine] in
+            let preview = await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async { continuation.resume(returning: engine.preview(key: key)) }
+            }
+            guard let self, !Task.isCancelled, selectedItem?.key == key else { return }
+            view.preview.show(results.preview(at: index, from: preview))
+        }
     }
 
     /// The selected item's arguments as pills; a different item starts empty.

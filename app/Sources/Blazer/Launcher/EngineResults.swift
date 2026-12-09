@@ -67,37 +67,46 @@ final class EngineResults: ResultListSource {
     func hasSubtitle(at index: Int) -> Bool { true }
 
     /// What the preview beside a plugin view shows for a row.
-    /// The preview beside a view's list, Raycast-style: a copied image as a
-    /// picture, a text as its text, anything else as its icon; then source,
-    /// type, and size, dimensions or character and word counts.
-    func preview(at index: Int) -> PreviewContent? {
+    /// The preview beside a view's list: the engine's preview of the item
+    /// (full text, image, Information rows), or, without one, its icon and
+    /// title.
+    func preview(at index: Int, from preview: BlazerCore.Preview?) -> PreviewContent? {
         guard let item = item(at: index) else { return nil }
-        let image = icons.image(for: item.icon)
-        let isPicture: Bool = if case .image = item.icon { true } else { false }
-        // ponytail: the row's title stands in for the full text until the
-        // engine offers a preview of its own (full text, copy count, dates).
-        let isText = !isPicture && item.kind == "Text"
-        var details: [PreviewDetail] = []
-        if let source = item.subtitle {
-            details.append(PreviewDetail(label: String(localized: "Source"), value: source, icon: Self.appIcon(named: source)))
+        let details = preview?.details.map(Self.detail) ?? []
+        if let path = preview?.imagePath, let image = NSImage(contentsOfFile: path) {
+            return PreviewContent(media: .picture(image), title: nil, details: details)
         }
-        if !item.kind.isEmpty { details.append(PreviewDetail(label: String(localized: "Type"), value: item.kind)) }
-        if isPicture, let pixels = image?.representations.first, pixels.pixelsWide > 0 {
-            details.append(PreviewDetail(label: String(localized: "Dimensions"), value: "\(pixels.pixelsWide)×\(pixels.pixelsHigh)"))
+        if let text = preview?.text {
+            return PreviewContent(media: .text(text), title: nil, details: details)
         }
-        if isText {
-            details.append(PreviewDetail(label: String(localized: "Characters"), value: "\(item.title.count)"))
-            details.append(PreviewDetail(label: String(localized: "Words"), value: "\(item.title.split(whereSeparator: \.isWhitespace).count)"))
-        }
-        for case let .text(size) in item.accessories { details.append(PreviewDetail(label: String(localized: "Size"), value: size)) }
-        let media: PreviewContent.Media? = isText ? .text(item.title) : image.map { isPicture ? .picture($0) : .icon($0) }
-        return PreviewContent(media: media, title: isPicture || isText ? nil : item.title, details: details)
+        return PreviewContent(media: icons.image(for: item.icon).map(PreviewContent.Media.icon), title: item.title, details: details)
     }
 
-    /// The icon of the running app called `name` (the clip's source).
-    private static func appIcon(named name: String) -> NSImage? {
-        NSWorkspace.shared.runningApplications.first { $0.localizedName == name }?.icon
+    private static func detail(_ detail: Detail) -> PreviewDetail {
+        switch detail.value {
+        case let .text(text):
+            PreviewDetail(label: detail.label, value: text)
+        case let .number(value):
+            PreviewDetail(label: detail.label, value: value.formatted())
+        case let .bytes(count):
+            PreviewDetail(label: detail.label, value: ByteCountFormatter.string(fromByteCount: Int64(clamping: count), countStyle: .file))
+        case let .date(unixMs):
+            PreviewDetail(label: detail.label, value: dateFormatter.string(from: Date(timeIntervalSince1970: Double(unixMs) / 1000)))
+        case let .app(name, bundleId):
+            PreviewDetail(label: detail.label, value: name, icon: bundleId
+                .flatMap(NSWorkspace.shared.urlForApplication(withBundleIdentifier:))
+                .map { NSWorkspace.shared.icon(forFile: $0.path) })
+        }
     }
+
+    /// "Today at 4:03 AM", "Yesterday at…", then dates.
+    private static let dateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return formatter
+    }()
 
     private func accessory(_ accessory: Accessory) -> RowAccessory {
         switch accessory {

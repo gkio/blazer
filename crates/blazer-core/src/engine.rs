@@ -26,7 +26,7 @@ use crate::model::{Action, Effect, Outcome, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::windows as windows_provider;
 use crate::providers::{
-    apps, calculator, clipboard, commands, glyphs, quicklinks, scripts,
+    apps, calculator, clipboard, commands, glyphs, ports, quicklinks, scripts,
     snippets as snippet_provider, url,
 };
 use crate::query::{Matcher, Query};
@@ -147,6 +147,11 @@ fn build_providers(
         )),
         Box::new(windows_provider::WindowsProvider::new(&p.windows)),
         Box::new(url::UrlProvider::new(&p.url)),
+        Box::new(ports::PortsProvider::new(
+            &p.ports,
+            ports::Settings::from_config(&p.ports, keyword_weight),
+            Arc::clone(host),
+        )),
         Box::new(snippet_provider::SnippetsProvider::new(
             &p.snippets,
             Arc::clone(snippets),

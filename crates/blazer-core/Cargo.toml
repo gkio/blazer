@@ -10,8 +10,9 @@ arc-swap = "1.9.5"
 blake3 = "1.8.9"
 chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 fend-core = "1.5.9"
+listeners = "0.6.1"
 log = "0.4.35"
-nix = { version = "0.32.0", features = ["signal", "process"] }
+nix = { version = "0.32.0", features = ["signal", "process"], default-features = false }
 notify = "9.0.0"
 nucleo-matcher = "0.3.1"
 plist = "1.10.5"

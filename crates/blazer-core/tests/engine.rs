@@ -1182,3 +1182,69 @@ fn placeholder_format_changes_reach_quicklinks_on_reload() {
     let outcome = f.engine.activate("quicklinks:Day", "open", &[]).unwrap();
     assert_eq!(outcome.effects, opens("https://example.com/fixed"));
 }
+
+/// A real process listening on a free local port; killed on drop if alive.
+struct Listening {
+    child: std::process::Child,
+    port: u16,
+}
+
+impl Listening {
+    fn start() -> Self {
+        use std::io::BufRead;
+        let mut child = std::process::Command::new("/usr/bin/python3")
+            .args([
+                "-c",
+                "import socket,time\ns=socket.socket()\ns.bind(('127.0.0.1',0))\ns.listen()\n\
+                 print(s.getsockname()[1],flush=True)\ntime.sleep(60)",
+            ])
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut line = String::new();
+        std::io::BufReader::new(child.stdout.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        Self {
+            port: line.trim().parse().unwrap(),
+            child,
+        }
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn kill_port_finds_a_listening_process_by_port_and_stops_it() {
+    let f = Fixture::new();
+    let mut server = Listening::start();
+    let port = server.port.to_string();
+    let item = f
+        .engine
+        .query_scope("ports", &port)
+        .materialised()
+        .into_iter()
+        .flat_map(|s| s.items)
+        .next()
+        .expect("the listening process is listed");
+    f.engine.activate(&item.key, "kill", &[]).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let exited = loop {
+        if let Some(status) = server.child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if std::time::Instant::now() > deadline {
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    assert!(
+        item.title.starts_with(&port) && exited.is_some(),
+        "{item:?}"
+    );
+}

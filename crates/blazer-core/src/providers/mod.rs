@@ -5,6 +5,7 @@ pub mod calculator;
 pub mod clipboard;
 pub mod commands;
 pub mod glyphs;
+pub mod ports;
 pub mod quicklinks;
 pub mod scripts;
 pub mod snippets;

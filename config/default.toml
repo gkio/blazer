@@ -329,6 +329,27 @@ default_scheme = "https"
 local_scheme = "http"
 opaque_schemes = ["mailto", "tel", "sms", "facetime", "maps"]
 
+[providers.ports]
+weight = 1.0
+section_title = "Ports"
+# The root command that opens the list.
+title = "Kill Port"
+placeholder = "Search by port, process or PID"
+icon = "network"
+in_root = false
+layout = "list"
+kind = "Port"
+# The list is read from the system when queried and older than this; never
+# on a timer. Reading takes a few milliseconds.
+refresh_after_ms = 1000
+# Also list UDP sockets (TCP listeners only by default).
+include_udp = false
+# Ask before killing.
+confirm_kill = false
+# {port}, {name}, {pid}, {protocol} and {address} are filled in.
+title_format = "{port}  {name}"
+subtitle_format = "PID {pid} · {protocol} · {address}"
+
 [providers.commands]
 section_title = "Commands"
 # Root items that open a scoped provider (Clipboard History, Emoji...).

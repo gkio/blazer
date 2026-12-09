@@ -161,6 +161,7 @@ pub struct ProvidersConfig {
     pub clipboard: ClipboardConfig,
     pub quicklinks: QuicklinksConfig,
     pub url: UrlConfig,
+    pub ports: PortsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -326,6 +327,25 @@ pub struct QuicklinkConfig {
     /// Typing the alias, a space and text runs the link with that text as
     /// its argument ("gh serde").
     pub alias: Option<String>,
+}
+
+/// Kill Port: processes listening on network ports.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PortsConfig {
+    pub weight: f32,
+    pub section_title: String,
+    pub title: String,
+    pub placeholder: String,
+    pub icon: String,
+    pub in_root: bool,
+    pub layout: crate::model::ScopeLayout,
+    pub kind: String,
+    pub refresh_after_ms: u64,
+    pub include_udp: bool,
+    pub confirm_kill: bool,
+    pub title_format: String,
+    pub subtitle_format: String,
 }
 
 /// "Open URL" for URL-shaped queries.

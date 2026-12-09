@@ -2,6 +2,7 @@
 
 pub mod apps;
 pub mod calculator;
+pub mod clipboard;
 pub mod commands;
 pub mod glyphs;
 pub mod scripts;

@@ -813,3 +813,144 @@ fn edited_snippet_files_apply_without_a_restart() {
         std::thread::sleep(Duration::from_millis(50));
     }
 }
+
+fn copy(change_count: i64, text: &str) -> blazer_core::clipboard::Capture {
+    blazer_core::clipboard::Capture {
+        change_count,
+        source_app: Some("com.example.editor".into()),
+        source_name: Some("Editor".into()),
+        items: vec![vec![blazer_core::clipboard::Data::bytes(
+            "public.utf8-plain-text",
+            text.as_bytes(),
+        )]],
+    }
+}
+
+fn clipboard_titles(engine: &Engine, text: &str) -> Vec<String> {
+    engine
+        .query_scope("clipboard", text)
+        .materialised()
+        .into_iter()
+        .flat_map(|s| s.items)
+        .map(|i| i.title)
+        .collect()
+}
+
+#[test]
+fn clipboard_history_lists_recent_copies_first() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "first copy"));
+    f.engine.capture_clipboard(copy(2, "second copy"));
+    assert_eq!(
+        clipboard_titles(&f.engine, ""),
+        ["second copy", "first copy"]
+    );
+}
+
+#[test]
+fn clipboard_history_is_searchable_inside_its_scope() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "invoice 2041"));
+    f.engine.capture_clipboard(copy(2, "lunch plans"));
+    assert_eq!(clipboard_titles(&f.engine, "invoice"), ["invoice 2041"]);
+}
+
+#[test]
+fn clips_stay_out_of_root_search_but_the_command_is_there() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "zebra stripes"));
+    let root = (f.titles("zebra"), f.titles("clipboard history"));
+    assert_eq!(
+        root,
+        (Vec::<String>::new(), vec!["Clipboard History".to_owned()])
+    );
+}
+
+#[test]
+fn the_clipboard_command_enters_its_scope() {
+    let f = Fixture::new();
+    let key = f.key_of("Clipboard History");
+    let outcome = f.engine.activate(&key, "open", &[]).unwrap();
+    assert!(matches!(
+        outcome.effects.as_slice(),
+        [Effect::EnterScope { scope, .. }] if scope == "clipboard"
+    ));
+}
+
+#[test]
+fn pasting_a_clip_is_marked_so_it_is_not_recorded_again() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "reuse me"));
+    let key = f.engine.query_scope("clipboard", "").materialised()[0].items[0]
+        .key
+        .clone();
+    let outcome = f.engine.activate(&key, "paste", &[]).unwrap();
+    let marked = matches!(
+        outcome.effects.as_slice(),
+        [Effect::Paste { content }] if content.last().is_some_and(|r| r.uti == "dev.blazer.clipboard")
+    );
+    assert!(marked && outcome.dismiss);
+}
+
+#[test]
+fn clipboard_history_survives_a_config_reload() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "kept"));
+    let path = f.config_path();
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text.push_str("[search]\nmax_results = 7\n");
+    std::fs::write(&path, text).unwrap();
+    assert!(f.engine.reload().unwrap());
+    assert_eq!(clipboard_titles(&f.engine, ""), ["kept"]);
+}
+
+#[test]
+fn clipboard_settings_changes_apply_on_reload() {
+    let f = Fixture::new();
+    for (change, t) in (1..).zip(["a", "b", "c"]) {
+        f.engine.capture_clipboard(copy(change, t));
+    }
+    let path = f.config_path();
+    let mut text = std::fs::read_to_string(&path).unwrap();
+    text = text.replace(
+        "[providers.apps]",
+        "[providers.clipboard]\nmax_items = 1\n[providers.apps]",
+    );
+    std::fs::write(&path, text).unwrap();
+    f.engine.reload().unwrap();
+    assert_eq!(clipboard_titles(&f.engine, ""), ["c"]);
+}
+
+#[test]
+fn clipboard_search_lists_newest_matches_first() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "old invoice"));
+    f.engine.capture_clipboard(copy(2, "lunch"));
+    f.engine.capture_clipboard(copy(3, "new invoice"));
+    assert_eq!(
+        clipboard_titles(&f.engine, "invoice"),
+        ["new invoice", "old invoice"]
+    );
+}
+
+#[test]
+fn clipboard_search_needs_every_word() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "invoice for atlas"));
+    f.engine.capture_clipboard(copy(2, "invoice for zephyr"));
+    assert_eq!(
+        clipboard_titles(&f.engine, "atlas invoice"),
+        ["invoice for atlas"]
+    );
+}
+
+#[test]
+fn clipboard_prefix_matches_rank_first() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "atlas notes"));
+    f.engine.capture_clipboard(copy(2, "notes about atlas"));
+    assert_eq!(
+        clipboard_titles(&f.engine, "atlas"),
+        ["atlas notes", "notes about atlas"]
+    );
+}

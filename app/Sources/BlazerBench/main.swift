@@ -55,3 +55,67 @@ func nanoseconds(_ samples: [Duration], _ p: Double) -> String {
     return String(format: "%6.0fns", nanos)
 }
 print("snippet keystroke", "     ", nanoseconds(keySamples, 0.5), nanoseconds(keySamples, 0.9), nanoseconds(keySamples, 0.99))
+
+// MARK: - Clipboard history, as the shell drives it
+
+/// p50/p90/p99 of `body` over `runs`, in microseconds.
+@MainActor func measure(_ label: String, runs: Int, _ body: (Int) -> Void) {
+    var samples: [Duration] = []
+    samples.reserveCapacity(runs)
+    for run in 0..<runs { samples.append(clock.measure { body(run) }) }
+    samples.sort()
+    func percentile(_ p: Double) -> String {
+        let micros = Double(samples[Int(Double(samples.count - 1) * p)].components.attoseconds) / 1e12
+        return String(format: "%8.1fµs", micros)
+    }
+    print(label.padding(toLength: 24, withPad: " ", startingAt: 0), percentile(0.5), percentile(0.9), percentile(0.99))
+}
+
+var changeCount: Int64 = 1_000
+@MainActor func copy(_ uti: String, _ bytes: Data) -> ClipboardCapture {
+    changeCount += 1
+    return ClipboardCapture(
+        changeCount: changeCount, sourceApp: "com.example.editor", sourceName: "Editor",
+        items: [[PasteboardData(uti: uti, content: .bytes(bytes: bytes))]]
+    )
+}
+
+/// What the shell does with large data: write it (owner-only) into the
+/// engine's spool directory and hand over the path.
+@MainActor func spooledCopy(_ uti: String, _ bytes: Data, spool: String) -> ClipboardCapture {
+    changeCount += 1
+    let path = spool + "/\(changeCount)"
+    FileManager.default.createFile(atPath: path, contents: bytes, attributes: [.posixPermissions: 0o600])
+    return ClipboardCapture(
+        changeCount: changeCount, sourceApp: "com.example.editor", sourceName: "Editor",
+        items: [[PasteboardData(uti: uti, content: .file(path: path))]]
+    )
+}
+
+print("\nclipboard (FFI)                p50        p90        p99")
+for i in 0..<1_000 {
+    _ = engine.captureClipboard(capture: copy("public.utf8-plain-text", Data("Meeting notes \(i): invoice \(i * 7) for project atlas".utf8)))
+}
+measure("capture text", runs: 2_000) { i in
+    _ = engine.captureClipboard(capture: copy("public.utf8-plain-text", Data("Copied line number \(i) of many".utf8)))
+}
+var image = Data(repeating: 7, count: 10 * 1024 * 1024)
+image[0] = 0x89
+measure("capture 10 MB image inline", runs: 20) { i in
+    image[1] = UInt8(truncatingIfNeeded: i)
+    _ = engine.captureClipboard(capture: copy("public.png", image))
+}
+if let spool = engine.clipboardSettings().spoolDir {
+    measure("capture 10 MB image file", runs: 20) { i in
+        image[2] = UInt8(truncatingIfNeeded: i)
+        _ = engine.captureClipboard(capture: spooledCopy("public.png", image, spool: spool))
+    }
+}
+measure("open history (browse)", runs: 500) { _ in
+    let results = engine.queryScope(scope: "clipboard", text: "")
+    for index in 0..<min(results.count(), visibleRows) { _ = results.item(index: index) }
+}
+measure("search history", runs: 500) { _ in
+    let results = engine.queryScope(scope: "clipboard", text: "invoice")
+    for index in 0..<min(results.count(), visibleRows) { _ = results.item(index: index) }
+}

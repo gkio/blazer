@@ -19,12 +19,15 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
 use arc_swap::ArcSwap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::clipboard::{Capture, ClipboardStore, Offer};
 use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
 use crate::model::{Action, Effect, Outcome, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::windows as windows_provider;
-use crate::providers::{apps, calculator, commands, glyphs, scripts, snippets as snippet_provider};
+use crate::providers::{
+    apps, calculator, clipboard, commands, glyphs, scripts, snippets as snippet_provider,
+};
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
 use crate::results::{ResultSet, Row, SectionRange};
@@ -37,6 +40,7 @@ const ASSIGN_HOTKEY: &str = "assign-hotkey";
 const REMOVE_HOTKEY: &str = "remove-hotkey";
 const LAUNCHER: &str = "launcher";
 const FRECENCY_FILE: &str = "frecency.json";
+const CLIPBOARD_DIR: &str = "clipboard";
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -112,6 +116,7 @@ fn build_providers(
     config: &Config,
     host: &Arc<dyn Host>,
     snippets: &Arc<Snippets>,
+    clipboard: &Arc<ClipboardStore>,
 ) -> Vec<Box<dyn Provider>> {
     let p = &config.providers;
     let keyword_weight = config.ranking.keyword_weight;
@@ -145,6 +150,13 @@ fn build_providers(
             Arc::clone(snippets),
         )),
     ];
+    if p.clipboard.enabled {
+        providers.push(Box::new(clipboard::ClipboardProvider::new(
+            &p.clipboard,
+            Arc::clone(clipboard),
+            Arc::clone(host),
+        )));
+    }
     // Root commands for every scoped provider.
     let scopes = providers
         .iter()
@@ -206,6 +218,8 @@ pub struct Engine {
     /// Locking it also serialises changes to the catalog.
     applied: Mutex<Option<String>>,
     frecency: Frecency,
+    /// Outlives catalogs: a config reload must not drop the history.
+    clipboard: Arc<ClipboardStore>,
     scratch: Mutex<Scratch>,
     generation: AtomicU64,
     relay: Arc<Relay>,
@@ -226,7 +240,11 @@ impl Engine {
         let relay = Arc::new(Relay::default());
         let host: Arc<dyn Host> = Arc::clone(&relay) as Arc<dyn Host>;
         let snippets = Arc::new(Snippets::new(snippet_settings(&config)?, Arc::clone(&host)));
-        let providers = Arc::new(build_providers(&config, &host, &snippets));
+        let clipboard = Arc::new(open_clipboard(
+            &data_dir.join(CLIPBOARD_DIR),
+            &config.providers.clipboard,
+        )?);
+        let providers = Arc::new(build_providers(&config, &host, &snippets, &clipboard));
         let r = &config.ranking;
         let frecency = Frecency::open(
             &data_dir.join(FRECENCY_FILE),
@@ -243,6 +261,7 @@ impl Engine {
             catalog: ArcSwap::from_pointee(Catalog::new(config, providers)?),
             applied: Mutex::new(text),
             frecency,
+            clipboard,
             scratch: Mutex::default(),
             generation: AtomicU64::new(0),
             relay,
@@ -312,7 +331,15 @@ impl Engine {
         {
             Arc::clone(&current.providers)
         } else {
-            Arc::new(build_providers(&config, &self.host, &self.snippets))
+            self.clipboard
+                .configure(&config.providers.clipboard, clipboard::now())
+                .map_err(|e| ProviderError::Failed(e.to_string()))?;
+            Arc::new(build_providers(
+                &config,
+                &self.host,
+                &self.snippets,
+                &self.clipboard,
+            ))
         };
         self.catalog
             .store(Arc::new(Catalog::new(config, providers)?));
@@ -332,6 +359,36 @@ impl Engine {
 
     pub fn set_listener(&self, listener: Option<Arc<dyn Listener>>) {
         *self.relay.0.write().unwrap_or_else(PoisonError::into_inner) = listener;
+    }
+
+    /// Which pasteboard types to read for a copy, per pasteboard item, or
+    /// `None` when it must not be recorded. Decided from type names alone.
+    pub fn clipboard_plan(&self, offer: &Offer) -> Option<Vec<Vec<String>>> {
+        self.clipboard.plan(offer)
+    }
+
+    /// Record a copy read according to `clipboard_plan`. Never blocks on
+    /// I/O; call it off the main thread anyway (large images are hashed).
+    pub fn capture_clipboard(&self, capture: Capture) -> bool {
+        let stored = self.clipboard.capture(capture, clipboard::now());
+        if stored {
+            self.relay.invalidated();
+        }
+        stored
+    }
+
+    /// Where the shell writes pasteboard data too large to pass inline;
+    /// `None` when the history is in memory only (send everything inline).
+    pub fn clipboard_spool_dir(&self) -> Option<PathBuf> {
+        self.clipboard.spool_dir().map(Path::to_owned)
+    }
+
+    pub fn set_clipboard_paused(&self, paused: bool) {
+        self.clipboard.set_paused(paused);
+    }
+
+    pub fn clipboard_paused(&self) -> bool {
+        self.clipboard.is_paused()
     }
 
     /// Ranked results for `text` across the root providers. Synchronous and
@@ -689,6 +746,20 @@ fn sort_key(hit: &Hit) -> u128 {
     let score = u128::from(!hit.rank.max(0.0).to_bits());
     let length = u128::from(hit.matched.length);
     placement << 96 | tier << 88 | score << 32 | length
+}
+
+/// The history in `dir`, or in memory when that location can't be used.
+fn open_clipboard(
+    dir: &Path,
+    config: &config::ClipboardConfig,
+) -> Result<ClipboardStore, EngineError> {
+    let now = clipboard::now();
+    ClipboardStore::open(Some(dir), config, now)
+        .or_else(|e| {
+            log::warn!("clipboard history kept in memory only: {e}");
+            ClipboardStore::open(None, config, now)
+        })
+        .map_err(|e| ProviderError::Failed(e.to_string()).into())
 }
 
 /// The user's config text, or `None` when there is no file.

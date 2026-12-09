@@ -16,6 +16,9 @@ include_shift = true
 [behavior]
 compact = true
 hide_on_blur = true
+# Show Blazer's icon in the menu bar. Without it Blazer is reached only by
+# its shortcut; opening Blazer.app again shows the launcher.
+show_menu_bar_icon = true
 # Apply edits to this file this long after the last save.
 config_reload_debounce_ms = 300
 

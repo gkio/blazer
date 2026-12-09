@@ -289,6 +289,8 @@ pub struct Behavior {
     /// Show only the search bar until the first keystroke.
     pub compact: bool,
     pub hide_on_blur: bool,
+    /// Show Blazer's icon in the menu bar.
+    pub show_menu_bar_icon: bool,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]

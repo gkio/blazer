@@ -86,6 +86,7 @@ pub fn settings(config: &Config) -> Result<Settings, EngineError> {
         behavior: Behavior {
             compact: config.behavior.compact,
             hide_on_blur: config.behavior.hide_on_blur,
+            show_menu_bar_icon: config.behavior.show_menu_bar_icon,
         },
     })
 }

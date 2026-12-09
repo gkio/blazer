@@ -79,6 +79,7 @@ pub struct HyperKeyConfig {
 pub struct BehaviorConfig {
     pub compact: bool,
     pub hide_on_blur: bool,
+    pub show_menu_bar_icon: bool,
     pub config_reload_debounce_ms: u64,
 }
 

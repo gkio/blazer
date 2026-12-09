@@ -1,0 +1,375 @@
+//! Configuration: compiled-in defaults overlaid with the user's file.
+//!
+//! `config/default.toml` is the single source of every default. The user's
+//! file only needs the keys it changes; tables merge key by key. Unknown keys
+//! are rejected so typos surface as errors instead of silently doing nothing.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+use crate::shortcut::{Key, ParseShortcutError, Shortcut};
+
+const DEFAULTS: &str = include_str!("../../../config/default.toml");
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("cannot read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("invalid TOML in {origin}: {source}")]
+    Syntax {
+        origin: String,
+        source: Box<toml::de::Error>,
+    },
+    #[error("invalid configuration: {0}")]
+    Invalid(Box<toml::de::Error>),
+    #[error("invalid shortcut `{text}` for {field}: {source}")]
+    Shortcut {
+        field: String,
+        text: String,
+        source: ParseShortcutError,
+    },
+    #[error("unknown key `{name}` for {field}")]
+    Key { field: &'static str, name: String },
+    #[error("cannot edit {path}: {source}")]
+    Edit {
+        path: PathBuf,
+        source: Box<toml_edit::TomlError>,
+    },
+    #[error("cannot write {path}: {source}")]
+    Write {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub launcher_shortcut: Option<String>,
+    pub hyper_key: HyperKeyConfig,
+    pub behavior: BehaviorConfig,
+    pub appearance: AppearanceConfig,
+    pub search: SearchConfig,
+    pub ranking: RankingConfig,
+    pub providers: ProvidersConfig,
+    /// Item key → shortcut text.
+    #[serde(default)]
+    pub hotkeys: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HyperKeyConfig {
+    pub enabled: bool,
+    pub source: String,
+    pub proxy: String,
+    pub include_shift: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BehaviorConfig {
+    pub compact: bool,
+    pub hide_on_blur: bool,
+    pub reset_after_seconds: u32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppearanceConfig {
+    pub glass_style: String,
+    pub corner_radius: f64,
+    pub window_width: f64,
+    pub window_top_ratio: f64,
+    pub max_visible_rows: u32,
+    pub search_bar_height: f64,
+    pub search_padding_x: f64,
+    pub search_icon_symbol: String,
+    pub search_text_style: String,
+    pub placeholder: String,
+    pub row_height: f64,
+    pub subtitle_row_height: f64,
+    pub row_icon_size: f64,
+    pub title_text_style: String,
+    pub subtitle_text_style: String,
+    pub accessory_text_style: String,
+    pub selected_symbol: String,
+    pub hyper_glyph: String,
+    pub animation_seconds: f64,
+    pub hud_seconds: f64,
+    pub hud_bottom_ratio: f64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SearchConfig {
+    pub max_results: usize,
+    pub results_title: String,
+    pub calculator_title: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RankingConfig {
+    pub frecency_weight: f32,
+    pub frecency_half_life_days: f32,
+    pub frecency_saturation: f32,
+    pub frecency_write_delay_ms: u64,
+    pub keyword_weight: f32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProvidersConfig {
+    pub apps: AppsConfig,
+    pub calculator: CalculatorConfig,
+    pub scripts: ScriptsConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppsConfig {
+    pub weight: f32,
+    pub kind: String,
+    pub max_depth: usize,
+    pub directories: Vec<String>,
+    pub extra: Vec<String>,
+    pub exclude: Vec<String>,
+    pub watch_debounce_ms: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CalculatorConfig {
+    pub weight: f32,
+    pub kind: String,
+    pub icon: String,
+    pub timeout_ms: u64,
+    pub aliases: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScriptsConfig {
+    pub weight: f32,
+    pub kind: String,
+    pub max_depth: usize,
+    pub directories: Vec<String>,
+    pub icon: String,
+    pub skip_extensions: Vec<String>,
+    pub max_file_bytes: u64,
+    pub extra_path: Vec<String>,
+    pub timeout_seconds: u64,
+    pub max_output_bytes: usize,
+    pub watch_debounce_ms: u64,
+}
+
+/// The Hyper Key with its key names resolved.
+#[derive(Debug, Clone, Copy)]
+pub struct HyperKey {
+    pub enabled: bool,
+    pub source: Key,
+    pub proxy: Key,
+    pub include_shift: bool,
+}
+
+impl Config {
+    /// Defaults overlaid with the user's file at `path`, if it exists.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let user = match std::fs::read_to_string(path) {
+            Ok(text) => Some(text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(source) => {
+                return Err(ConfigError::Read {
+                    path: path.to_owned(),
+                    source,
+                });
+            }
+        };
+        Self::from_overlay(user.as_deref(), &path.display().to_string())
+    }
+
+    /// Defaults overlaid with `user` TOML text.
+    pub fn from_overlay(user: Option<&str>, origin: &str) -> Result<Self, ConfigError> {
+        let mut table = parse(DEFAULTS, "built-in defaults")?;
+        if let Some(text) = user {
+            merge(&mut table, parse(text, origin)?);
+        }
+        let config: Self = table
+            .try_into()
+            .map_err(|e| ConfigError::Invalid(Box::new(e)))?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    pub fn launcher_shortcut(&self) -> Result<Option<Shortcut>, ConfigError> {
+        self.launcher_shortcut
+            .as_deref()
+            .map(|text| parse_shortcut("launcher_shortcut", text))
+            .transpose()
+    }
+
+    pub fn hyper_key(&self) -> Result<HyperKey, ConfigError> {
+        let key = |field, name: &str| {
+            Key::named(name)
+                .filter(|k| k.hid_usage.is_some())
+                .ok_or_else(|| ConfigError::Key {
+                    field,
+                    name: name.to_owned(),
+                })
+        };
+        Ok(HyperKey {
+            enabled: self.hyper_key.enabled,
+            source: key("hyper_key.source", &self.hyper_key.source)?,
+            proxy: key("hyper_key.proxy", &self.hyper_key.proxy)?,
+            include_shift: self.hyper_key.include_shift,
+        })
+    }
+
+    /// Hotkeys bound to items, in key order.
+    pub fn hotkeys(&self) -> Result<Vec<(String, Shortcut)>, ConfigError> {
+        self.hotkeys
+            .iter()
+            .map(|(key, text)| {
+                Ok((
+                    key.clone(),
+                    parse_shortcut(&format!("hotkeys.{key}"), text)?,
+                ))
+            })
+            .collect()
+    }
+
+    fn validate(&self) -> Result<(), ConfigError> {
+        self.launcher_shortcut()?;
+        self.hyper_key()?;
+        self.hotkeys()?;
+        Ok(())
+    }
+}
+
+/// Write `key = shortcut` (or remove it with `None`) in the `[hotkeys]` table
+/// of the user's config, keeping their comments and formatting.
+pub fn write_hotkey(path: &Path, key: &str, shortcut: Option<Shortcut>) -> Result<(), ConfigError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(source) => {
+            return Err(ConfigError::Read {
+                path: path.to_owned(),
+                source,
+            });
+        }
+    };
+    let mut doc: toml_edit::DocumentMut = text.parse().map_err(|source| ConfigError::Edit {
+        path: path.to_owned(),
+        source: Box::new(source),
+    })?;
+    let hotkeys = doc
+        .entry("hotkeys")
+        .or_insert_with(|| toml_edit::Item::Table(toml_edit::Table::new()))
+        .as_table_like_mut()
+        .ok_or_else(|| ConfigError::Key {
+            field: "hotkeys",
+            name: "hotkeys is not a table".into(),
+        })?;
+    match shortcut {
+        Some(shortcut) => {
+            hotkeys.insert(key, toml_edit::value(shortcut.to_string()));
+        }
+        None => {
+            hotkeys.remove(key);
+        }
+    }
+    let write_err = |source| ConfigError::Write {
+        path: path.to_owned(),
+        source,
+    };
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(write_err)?;
+    }
+    // Write to a sibling and rename, so a crash never leaves a torn config.
+    let tmp = path.with_extension("toml.tmp");
+    std::fs::write(&tmp, doc.to_string()).map_err(write_err)?;
+    std::fs::rename(&tmp, path).map_err(write_err)
+}
+
+fn parse_shortcut(field: &str, text: &str) -> Result<Shortcut, ConfigError> {
+    text.parse().map_err(|source| ConfigError::Shortcut {
+        field: field.to_owned(),
+        text: text.to_owned(),
+        source,
+    })
+}
+
+fn parse(text: &str, origin: &str) -> Result<toml::Table, ConfigError> {
+    text.parse().map_err(|source| ConfigError::Syntax {
+        origin: origin.to_owned(),
+        source: Box::new(source),
+    })
+}
+
+/// Recursively overlay `top` onto `base`: tables merge, other values replace.
+fn merge(base: &mut toml::Table, top: toml::Table) {
+    for (key, value) in top {
+        match (base.get_mut(&key), value) {
+            (Some(toml::Value::Table(base)), toml::Value::Table(top)) => merge(base, top),
+            (_, value) => {
+                base.insert(key, value);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_are_valid() {
+        Config::from_overlay(None, "test").unwrap();
+    }
+
+    #[test]
+    fn user_overlay_replaces_only_given_keys() {
+        let defaults = Config::from_overlay(None, "test").unwrap();
+        let c = Config::from_overlay(Some("[appearance]\nrow_height = 99"), "test").unwrap();
+        assert_eq!(
+            (c.appearance.row_height, c.appearance.window_width),
+            (99.0, defaults.appearance.window_width)
+        );
+    }
+
+    #[test]
+    fn unknown_key_is_rejected() {
+        assert!(matches!(
+            Config::from_overlay(Some("[appearance]\nrow_hieght = 44"), "test"),
+            Err(ConfigError::Invalid(_))
+        ));
+    }
+
+    #[test]
+    fn invalid_hotkey_is_rejected() {
+        let err = Config::from_overlay(Some("[hotkeys]\n\"apps:x\" = \"hyper+nope\""), "test")
+            .unwrap_err();
+        assert!(matches!(err, ConfigError::Shortcut { .. }));
+    }
+
+    #[test]
+    fn write_hotkey_preserves_comments_and_round_trips() {
+        let dir = std::env::temp_dir().join(format!("blazer-config-{}", std::process::id()));
+        let path = dir.join("config.toml");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&path, "# mine\n[behavior]\ncompact = false\n").unwrap();
+        write_hotkey(&path, "apps:com.example", Some("hyper+a".parse().unwrap())).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let config = Config::load(&path).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(text.starts_with("# mine"));
+        assert_eq!(config.hotkeys().unwrap()[0].1.to_string(), "hyper+a");
+    }
+}

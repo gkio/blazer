@@ -1,0 +1,2 @@
+# Proper nouns used in docs; ".." keeps Clippy's defaults (macOS, ...).
+doc-valid-idents = ["..", "AppKit", "UniFFI", "FSEvents", "AppleScript"]

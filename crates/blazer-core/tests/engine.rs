@@ -1,0 +1,321 @@
+//! End-to-end behaviour of the engine through its public interface.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use blazer_core::model::{Accessory, Effect, Outcome};
+use blazer_core::{Engine, EngineError, Listener};
+
+struct Fixture {
+    root: tempfile::TempDir,
+    engine: Engine,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        Self::with_apps(&[
+            "Arc",
+            "Archive Utility",
+            "Safari",
+            "Activity Monitor",
+            "Calendar",
+            "Contacts",
+        ])
+    }
+
+    fn with_apps(apps: &[&str]) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let apps_dir = root.path().join("Applications");
+        for name in apps {
+            make_bundle(&apps_dir, name);
+        }
+        let scripts_dir = root.path().join("scripts");
+        std::fs::create_dir_all(&scripts_dir).unwrap();
+        write_script(
+            &scripts_dir.join("hello.sh"),
+            "Say Hello",
+            "silent",
+            "echo hello from blazer",
+        );
+        let config = format!(
+            "[providers.apps]\ndirectories = [{apps:?}]\nextra = []\n\
+             [providers.scripts]\ndirectories = [{scripts:?}]\n\
+             [ranking]\nfrecency_write_delay_ms = 10\n",
+            apps = apps_dir.display().to_string(),
+            scripts = scripts_dir.display().to_string(),
+        );
+        std::fs::write(root.path().join("config.toml"), config).unwrap();
+        let engine =
+            Engine::new(&root.path().join("config.toml"), &root.path().join("data")).unwrap();
+        Self { root, engine }
+    }
+
+    fn titles(&self, query: &str) -> Vec<String> {
+        self.engine
+            .query(query)
+            .sections
+            .into_iter()
+            .flat_map(|s| s.items)
+            .map(|i| i.title)
+            .collect()
+    }
+
+    fn key_of(&self, title: &str) -> String {
+        self.engine.query(title).sections[0]
+            .items
+            .iter()
+            .find(|i| i.title == title)
+            .unwrap()
+            .key
+            .clone()
+    }
+
+    fn config_path(&self) -> PathBuf {
+        self.root.path().join("config.toml")
+    }
+}
+
+fn make_bundle(dir: &Path, name: &str) {
+    let contents = dir.join(format!("{name}.app/Contents"));
+    std::fs::create_dir_all(&contents).unwrap();
+    let mut dict = plist::Dictionary::new();
+    dict.insert(
+        "CFBundleIdentifier".into(),
+        format!("test.{}", name.replace(' ', "")).into(),
+    );
+    plist::to_file_xml(contents.join("Info.plist"), &dict).unwrap();
+}
+
+fn write_script(path: &Path, title: &str, mode: &str, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let source = format!(
+        "#!/bin/sh\n# @raycast.schemaVersion 1\n# @raycast.title {title}\n# @raycast.mode {mode}\n{body}\n"
+    );
+    std::fs::write(path, source).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+struct Collect(Mutex<Sender<Outcome>>);
+
+impl Listener for Collect {
+    fn invalidated(&self) {}
+    fn outcome(&self, outcome: Outcome) {
+        let _ = self.0.lock().unwrap().send(outcome);
+    }
+}
+
+struct Invalidated(Mutex<Sender<()>>);
+
+impl Listener for Invalidated {
+    fn invalidated(&self) {
+        let _ = self.0.lock().unwrap().send(());
+    }
+    fn outcome(&self, _: Outcome) {}
+}
+
+#[test]
+fn prefix_matches_rank_before_fuzzy_matches() {
+    let titles = Fixture::new().titles("ar");
+    assert_eq!(&titles[..2], ["Arc", "Archive Utility"]);
+}
+
+#[test]
+fn exact_match_ranks_first() {
+    assert_eq!(Fixture::new().titles("safari")[0], "Safari");
+}
+
+#[test]
+fn empty_query_has_no_sections() {
+    assert!(Fixture::new().engine.query("  ").sections.is_empty());
+}
+
+#[test]
+fn generations_increase() {
+    let f = Fixture::new();
+    let (a, b) = (
+        f.engine.query("a").generation,
+        f.engine.query("a").generation,
+    );
+    assert!(b > a);
+}
+
+#[test]
+fn calculator_answer_is_pinned_in_its_own_section() {
+    let sections = Fixture::new().engine.query("1+2").sections;
+    assert_eq!(
+        (
+            sections[0].title.as_str(),
+            sections[0].items[0].title.as_str()
+        ),
+        ("Calculator", "3")
+    );
+}
+
+#[test]
+fn app_names_are_not_calculated() {
+    assert!(
+        Fixture::new()
+            .engine
+            .query("ar")
+            .sections
+            .iter()
+            .all(|s| s.title != "Calculator")
+    );
+}
+
+#[test]
+fn opening_an_app_launches_and_dismisses() {
+    let f = Fixture::new();
+    let outcome = f.engine.activate(&f.key_of("Safari"), "open", &[]).unwrap();
+    assert!(
+        outcome.dismiss && matches!(&outcome.effects[0], Effect::LaunchApp { toggle: false, .. })
+    );
+}
+
+#[test]
+fn usage_reorders_within_a_tier() {
+    let f = Fixture::new();
+    let calendar = f.key_of("Calendar");
+    for _ in 0..3 {
+        f.engine.activate(&calendar, "open", &[]).unwrap();
+    }
+    // "c" is a prefix of both Calendar and Contacts; usage breaks the tie.
+    assert_eq!(f.titles("c")[0], "Calendar");
+}
+
+#[test]
+fn usage_never_beats_a_better_tier() {
+    let f = Fixture::new();
+    let monitor = f.key_of("Activity Monitor");
+    for _ in 0..50 {
+        f.engine.activate(&monitor, "open", &[]).unwrap();
+    }
+    assert_eq!(f.titles("ar")[0], "Arc");
+}
+
+#[test]
+fn assigned_hotkey_is_listed_shown_and_persisted() {
+    let f = Fixture::new();
+    let arc = f.key_of("Arc");
+    f.engine
+        .set_hotkey(&arc, Some("hyper+a".parse().unwrap()))
+        .unwrap();
+    let item = f.engine.query("arc").sections[0].items[0].clone();
+    let saved = std::fs::read_to_string(f.config_path()).unwrap();
+    assert_eq!(
+        (
+            f.engine.hotkeys()[0].action_id.as_str(),
+            item.accessories.len(),
+            saved.contains("hyper+a")
+        ),
+        ("toggle", 1, true)
+    );
+    assert!(matches!(item.accessories[0], Accessory::Hotkey { .. }));
+}
+
+#[test]
+fn a_shortcut_can_belong_to_one_item_only() {
+    let f = Fixture::new();
+    let shortcut = "hyper+s".parse().unwrap();
+    f.engine
+        .set_hotkey(&f.key_of("Safari"), Some(shortcut))
+        .unwrap();
+    let err = f
+        .engine
+        .set_hotkey(&f.key_of("Arc"), Some(shortcut))
+        .unwrap_err();
+    assert!(matches!(err, EngineError::ShortcutTaken { key } if key.ends_with("Safari")));
+}
+
+#[test]
+fn the_launcher_shortcut_cannot_be_reused() {
+    let f = Fixture::new();
+    let err = f
+        .engine
+        .set_hotkey(&f.key_of("Arc"), Some("opt+space".parse().unwrap()))
+        .unwrap_err();
+    assert!(matches!(err, EngineError::ShortcutTaken { key } if key == "launcher"));
+}
+
+#[test]
+fn removing_a_hotkey_unbinds_it() {
+    let f = Fixture::new();
+    let arc = f.key_of("Arc");
+    f.engine
+        .set_hotkey(&arc, Some("hyper+a".parse().unwrap()))
+        .unwrap();
+    f.engine.activate(&arc, "remove-hotkey", &[]).unwrap();
+    assert_eq!(f.engine.hotkeys(), Vec::new());
+}
+
+#[test]
+fn bound_items_offer_change_and_remove_hotkey() {
+    let f = Fixture::new();
+    let arc = f.key_of("Arc");
+    f.engine
+        .set_hotkey(&arc, Some("hyper+a".parse().unwrap()))
+        .unwrap();
+    let ids: Vec<_> = f.engine.actions(&arc).into_iter().map(|a| a.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "open",
+            "reveal",
+            "copy-path",
+            "assign-hotkey",
+            "remove-hotkey"
+        ]
+    );
+}
+
+#[test]
+fn calculator_answers_cannot_have_hotkeys() {
+    let f = Fixture::new();
+    let err = f
+        .engine
+        .set_hotkey("calculator:3", Some("hyper+3".parse().unwrap()))
+        .unwrap_err();
+    assert!(matches!(err, EngineError::NoHotkeys { .. }));
+}
+
+#[test]
+fn unknown_items_are_errors() {
+    assert!(matches!(
+        Fixture::new().engine.activate("nope:x", "open", &[]),
+        Err(EngineError::UnknownItem(_))
+    ));
+}
+
+#[test]
+fn silent_script_dismisses_then_reports_its_last_line() {
+    let f = Fixture::new();
+    let (tx, rx) = mpsc::channel();
+    f.engine
+        .set_listener(Some(Arc::new(Collect(Mutex::new(tx)))));
+    let key = f.key_of("Say Hello");
+    let started = f.engine.activate(&key, "run", &[]).unwrap();
+    let finished = rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(
+        (started.dismiss, finished.effects),
+        (
+            true,
+            vec![Effect::Hud {
+                text: "hello from blazer".into()
+            }]
+        )
+    );
+}
+
+#[test]
+fn new_apps_appear_without_a_restart() {
+    let f = Fixture::with_apps(&["Safari"]);
+    let (tx, rx) = mpsc::channel();
+    f.engine
+        .set_listener(Some(Arc::new(Invalidated(Mutex::new(tx)))));
+    std::thread::sleep(Duration::from_millis(300));
+    make_bundle(&f.root.path().join("Applications"), "Zed");
+    rx.recv_timeout(Duration::from_secs(10)).unwrap();
+    assert_eq!(f.titles("zed"), ["Zed"]);
+}

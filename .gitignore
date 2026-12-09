@@ -1,0 +1,8 @@
+.refs/
+target/
+.build/
+build/
+*.xcframework
+.DS_Store
+app/Sources/BlazerFFI/BlazerFFI.h
+app/Sources/BlazerCore/BlazerCore.swift

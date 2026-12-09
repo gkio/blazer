@@ -1,0 +1,110 @@
+# Blazer defaults. This file is compiled into the app.
+# Override any key in ~/.config/blazer/config.toml; tables merge key by key.
+
+# Shortcut syntax: modifiers joined with "+", then a key name.
+# Modifiers: cmd, opt, ctrl, shift, and hyper (= ctrl+opt+shift+cmd).
+launcher_shortcut = "opt+space"
+
+[hyper_key]
+enabled = false
+# Physical key that becomes Hyper while held.
+source = "caps_lock"
+# Unused key the source is remapped to, so the event tap can recognise it.
+proxy = "f18"
+include_shift = true
+
+[behavior]
+compact = true
+hide_on_blur = true
+reset_after_seconds = 90
+
+[appearance]
+# Geometry in points; text styles are NSFont.TextStyle names so text follows
+# the system's typography. Colors, selection and materials are stock AppKit.
+glass_style = "regular"
+corner_radius = 26
+window_width = 680
+window_top_ratio = 0.25
+max_visible_rows = 8
+search_bar_height = 56
+search_padding_x = 18
+search_icon_symbol = "magnifyingglass"
+search_text_style = "title1"
+placeholder = "Search"
+row_height = 44
+subtitle_row_height = 52
+row_icon_size = 32
+title_text_style = "title3"
+subtitle_text_style = "body"
+accessory_text_style = "callout"
+selected_symbol = "play"
+hyper_glyph = "✦"
+animation_seconds = 0.18
+hud_seconds = 1.6
+hud_bottom_ratio = 0.15
+
+[search]
+max_results = 50
+# Section titles.
+results_title = "Results"
+calculator_title = "Calculator"
+
+[ranking]
+# Bounded bonus a frequently/recently used item can earn (score is 0..1).
+frecency_weight = 0.15
+# Visits lose half their weight after this many days.
+frecency_half_life_days = 14
+# How fast the visit counter saturates towards the full bonus.
+frecency_saturation = 4.0
+# Usage history is saved this long after the last visit in a burst.
+frecency_write_delay_ms = 2000
+# Weight of alternative names (bundle display names, script packages)
+# relative to titles.
+keyword_weight = 0.8
+
+[providers.apps]
+weight = 1.0
+kind = "Application"
+max_depth = 4
+directories = [
+  "/Applications",
+  "/System/Applications",
+  "/System/Library/CoreServices/Applications",
+  "~/Applications",
+]
+# Individual bundles outside the directories above.
+extra = ["/System/Library/CoreServices/Finder.app"]
+# File names, paths or bundle identifiers to leave out.
+exclude = []
+# Rescan this long after the last change in the directories.
+watch_debounce_ms = 500
+
+[providers.calculator]
+weight = 1.0
+kind = "Calculator"
+icon = "plus.forwardslash.minus"
+# Expressions still running after this are abandoned.
+timeout_ms = 50
+# Word operators rewritten before evaluation.
+aliases = { plus = "+", minus = "-", times = "*", "multiplied by" = "*", "divided by" = "/", "over" = "/" }
+
+[providers.scripts]
+weight = 1.0
+kind = "Script Command"
+# Shown for scripts without @raycast.icon.
+icon = "terminal"
+max_depth = 5
+directories = ["~/.config/blazer/scripts"]
+# Files with these extensions are never scripts (icons, docs, data).
+skip_extensions = ["md", "txt", "png", "jpg", "jpeg", "gif", "svg", "icns", "pdf", "json", "lock"]
+max_file_bytes = 262144
+# Appended to PATH: apps started by launchd get a minimal PATH.
+extra_path = ["/opt/homebrew/bin", "/usr/local/bin"]
+timeout_seconds = 60
+# Output beyond this is dropped from the front; modes show first/last lines.
+max_output_bytes = 65536
+watch_debounce_ms = 500
+
+# Hotkeys bound to items: item key = shortcut. Written by the app when you
+# assign one with ⌘K → Assign Hotkey.
+[hotkeys]

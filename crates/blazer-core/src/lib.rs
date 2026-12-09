@@ -1,0 +1,18 @@
+//! Blazer engine: indexing, search, ranking and plugins.
+//!
+//! [`Engine`] is the whole interface: query, list actions, activate, and
+//! manage hotkeys. Sources of results implement [`provider::Provider`].
+
+#![forbid(unsafe_code)]
+
+pub mod config;
+pub mod engine;
+pub mod frecency;
+pub mod model;
+pub mod provider;
+pub mod providers;
+pub mod query;
+pub mod shortcut;
+pub mod watch;
+
+pub use engine::{Engine, EngineError, HotkeyBinding, Listener};

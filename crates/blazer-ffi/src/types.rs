@@ -1,0 +1,247 @@
+//! Records and enums exchanged with the Swift shell.
+
+/// One snapshot of results for a query. The UI drops any set whose
+/// `generation` is older than the one it is showing.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ResultSet {
+    pub generation: u64,
+    pub sections: Vec<Section>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Section {
+    pub title: String,
+    pub items: Vec<Item>,
+}
+
+/// A row in the list. Actions are fetched lazily with `Engine::actions`, so a
+/// keystroke only pays for what is displayed.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Item {
+    /// Stable `<provider>:<id>` key: frecency, hotkeys and activation use it.
+    pub key: String,
+    pub title: String,
+    pub subtitle: Option<String>,
+    pub icon: Icon,
+    /// Right-aligned kind label, e.g. "Application".
+    pub kind: String,
+    pub accessories: Vec<Accessory>,
+    /// Title of the primary (↵) action, shown in the footer.
+    pub primary_action: String,
+    /// Inline arguments the primary action needs (script commands).
+    pub arguments: Vec<Argument>,
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum Icon {
+    /// Icon of an application bundle or any file/folder at `path`.
+    File {
+        path: String,
+    },
+    /// Image file on disk (png, jpg, icns).
+    Image {
+        path: String,
+    },
+    /// SF Symbol name.
+    Symbol {
+        name: String,
+    },
+    Emoji {
+        text: String,
+    },
+    Url {
+        url: String,
+    },
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum Accessory {
+    Text { text: String },
+    Tag { text: String },
+    Hotkey { shortcut: Shortcut },
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Argument {
+    pub placeholder: String,
+    pub required: bool,
+    pub kind: ArgumentKind,
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum ArgumentKind {
+    Text,
+    Password,
+    Dropdown { choices: Vec<Choice> },
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Choice {
+    pub title: String,
+    pub value: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Action {
+    pub id: String,
+    pub title: String,
+    /// SF Symbol name.
+    pub icon: Option<String>,
+    pub shortcut: Option<Shortcut>,
+}
+
+/// A key combination. `key_code` is a macOS virtual key code (layout
+/// independent); the UI renders it with the active keyboard layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, uniffi::Record)]
+pub struct Shortcut {
+    pub key_code: u16,
+    pub modifiers: Modifiers,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, uniffi::Record)]
+pub struct Modifiers {
+    pub command: bool,
+    pub option: bool,
+    pub control: bool,
+    pub shift: bool,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HotkeyBinding {
+    pub key: String,
+    pub action_id: String,
+    pub shortcut: Shortcut,
+}
+
+/// What the shell must do after an activation, in order.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Outcome {
+    pub effects: Vec<Effect>,
+    /// Hide the launcher window before performing the effects.
+    pub dismiss: bool,
+}
+
+/// Side effects only the shell (AppKit) can perform.
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum Effect {
+    /// Open a path or URL with its default handler.
+    Open {
+        target: String,
+    },
+    /// Launch or activate an app; with `toggle`, hide it when already frontmost.
+    LaunchApp {
+        path: String,
+        toggle: bool,
+    },
+    Reveal {
+        path: String,
+    },
+    Copy {
+        text: String,
+    },
+    Paste {
+        text: String,
+    },
+    SetQuery {
+        text: String,
+    },
+    /// Start recording a shortcut for the item `key`; the shell reports back
+    /// through `Engine::set_hotkey`.
+    RecordHotkey {
+        key: String,
+    },
+    Hud {
+        text: String,
+    },
+    Toast {
+        style: ToastStyle,
+        title: String,
+        message: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, uniffi::Enum)]
+pub enum ToastStyle {
+    Success,
+    Failure,
+}
+
+/// User settings, resolved from the embedded defaults plus the user's config.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Settings {
+    pub launcher_shortcut: Option<Shortcut>,
+    pub hyper_key: HyperKey,
+    pub appearance: Appearance,
+    pub behavior: Behavior,
+}
+
+/// Turn a physical key into ⌃⌥⇧⌘ while held (Raycast's Hyper Key).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct HyperKey {
+    pub enabled: bool,
+    /// HID usage of the physical source key (e.g. Caps Lock).
+    pub source_usage: u64,
+    /// HID usage of the otherwise unused key it is remapped to (e.g. F18).
+    pub proxy_usage: u64,
+    /// Virtual key code of `proxy_usage`, as seen by the event tap.
+    pub proxy_key_code: u16,
+    pub include_shift: bool,
+}
+
+/// Launcher geometry and typography. Everything else (colors, selection,
+/// materials) is stock AppKit, so the window follows system settings.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Appearance {
+    /// Liquid Glass style: "regular" or "clear".
+    pub glass_style: String,
+    pub corner_radius: f64,
+    pub window_width: f64,
+    /// Top edge of the window as a fraction of the screen's visible height.
+    pub window_top_ratio: f64,
+    /// The window grows with the results up to this many rows, then scrolls.
+    pub max_visible_rows: u32,
+    pub search_bar_height: f64,
+    pub search_padding_x: f64,
+    /// SF Symbol name.
+    pub search_icon_symbol: String,
+    /// NSFont.TextStyle names: largeTitle, title1, title2, title3, headline, body, callout, subheadline, footnote, caption1, caption2.
+    pub search_text_style: String,
+    pub placeholder: String,
+    /// Height of a one-line row.
+    pub row_height: f64,
+    /// Height of a row with a subtitle line.
+    pub subtitle_row_height: f64,
+    pub row_icon_size: f64,
+    pub title_text_style: String,
+    pub subtitle_text_style: String,
+    pub accessory_text_style: String,
+    /// SF Symbol shown at the end of the selected row.
+    pub selected_symbol: String,
+    pub hyper_glyph: String,
+    pub animation_seconds: f64,
+    /// How long a HUD confirmation stays visible.
+    pub hud_seconds: f64,
+    /// HUD position: bottom edge as a fraction of the screen's visible height.
+    pub hud_bottom_ratio: f64,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Behavior {
+    /// Show only the search bar until the first keystroke.
+    pub compact: bool,
+    pub hide_on_blur: bool,
+    /// Seconds after hiding before the query is cleared on next show.
+    pub reset_after_seconds: u32,
+}
+
+#[derive(Debug, thiserror::Error, uniffi::Error)]
+pub enum EngineError {
+    #[error("configuration error: {message}")]
+    Config { message: String },
+    #[error("storage error: {message}")]
+    Storage { message: String },
+    #[error("unknown item: {key}")]
+    UnknownItem { key: String },
+    #[error("shortcut already used by {key}")]
+    ShortcutTaken { key: String },
+}

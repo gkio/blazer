@@ -1,0 +1,85 @@
+//! The `Engine` object exported to Swift: a thin adapter over
+//! [`blazer_core::Engine`]. The exported signatures are the contract with the
+//! shell; behaviour lives in the core.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use crate::convert;
+use crate::types::{Action, EngineError, HotkeyBinding, Outcome, ResultSet, Settings, Shortcut};
+
+/// Callbacks from the engine to the shell. Called on a background thread.
+#[uniffi::export(with_foreign)]
+pub trait EngineListener: Send + Sync {
+    /// Indexed data changed (apps installed, scripts edited): re-run the query.
+    fn invalidated(&self);
+    /// Result of work that finished after `activate` returned.
+    fn outcome(&self, outcome: Outcome);
+}
+
+/// Adapts the shell's listener to the core's.
+struct Forward(Arc<dyn EngineListener>);
+
+impl blazer_core::Listener for Forward {
+    fn invalidated(&self) {
+        self.0.invalidated();
+    }
+
+    fn outcome(&self, outcome: blazer_core::model::Outcome) {
+        self.0.outcome(outcome.into());
+    }
+}
+
+#[derive(uniffi::Object)]
+pub struct Engine(blazer_core::Engine);
+
+#[uniffi::export]
+impl Engine {
+    /// `config_path`: the user's TOML (may not exist). `data_dir`: where usage
+    /// history and caches live.
+    #[uniffi::constructor]
+    pub fn new(config_path: String, data_dir: String) -> Result<Arc<Self>, EngineError> {
+        let engine = blazer_core::Engine::new(Path::new(&config_path), Path::new(&data_dir))?;
+        Ok(Arc::new(Self(engine)))
+    }
+
+    pub fn settings(&self) -> Result<Settings, EngineError> {
+        self.0.with_config(convert::settings)
+    }
+
+    /// Results for `text`, synchronously. Cheap enough for every keystroke.
+    pub fn query(&self, text: String) -> ResultSet {
+        self.0.query(&text).into()
+    }
+
+    /// Actions for an item, primary first.
+    pub fn actions(&self, key: String) -> Vec<Action> {
+        self.0.actions(&key).into_iter().map(Into::into).collect()
+    }
+
+    /// Run `action_id` on the item `key` and record the visit.
+    pub fn activate(
+        &self,
+        key: String,
+        action_id: String,
+        arguments: Vec<String>,
+    ) -> Result<Outcome, EngineError> {
+        Ok(self.0.activate(&key, &action_id, &arguments)?.into())
+    }
+
+    /// Item hotkeys to register globally.
+    pub fn hotkeys(&self) -> Vec<HotkeyBinding> {
+        self.0.hotkeys().into_iter().map(Into::into).collect()
+    }
+
+    /// Bind (or with `None`, unbind) a hotkey to an item, persisting it.
+    pub fn set_hotkey(&self, key: String, shortcut: Option<Shortcut>) -> Result<(), EngineError> {
+        let shortcut = shortcut.map(TryInto::try_into).transpose()?;
+        Ok(self.0.set_hotkey(&key, shortcut)?)
+    }
+
+    pub fn set_listener(&self, listener: Option<Arc<dyn EngineListener>>) {
+        self.0
+            .set_listener(listener.map(|l| Arc::new(Forward(l)) as Arc<dyn blazer_core::Listener>));
+    }
+}

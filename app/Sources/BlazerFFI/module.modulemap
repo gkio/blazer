@@ -1,0 +1,5 @@
+module BlazerFFI {
+    header "BlazerFFI.h"
+    link "blazer_ffi"
+    export *
+}

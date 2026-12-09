@@ -1,0 +1,58 @@
+//! Latency of the hot paths, on this machine's real data.
+//! `cargo bench -p blazer-core` (or `make bench`).
+
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+use blazer_core::Engine;
+use blazer_core::config::Config;
+use blazer_core::providers::{apps, calculator, scripts};
+
+fn main() {
+    divan::main();
+}
+
+fn defaults() -> Config {
+    Config::from_overlay(None, "bench").expect("built-in defaults are valid")
+}
+
+/// An engine over the real application folders, with built-in defaults.
+static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
+    let data = std::env::temp_dir().join("blazer-bench");
+    Engine::new(Path::new("/nonexistent/config.toml"), &data).expect("engine starts")
+});
+
+/// Keystroke to ranked, materialised results.
+#[divan::bench(args = ["a", "ar", "saf", "system settings", "xyz", "1+2", "5 km to miles"])]
+fn query(bencher: divan::Bencher, text: &str) {
+    let engine = &*ENGINE;
+    bencher.bench(|| engine.query(divan::black_box(text)));
+}
+
+/// Full scan of the application folders (startup and every change).
+#[divan::bench(sample_count = 30)]
+fn index_apps(bencher: divan::Bencher) {
+    let config = defaults();
+    let settings =
+        apps::Settings::from_config(&config.providers.apps, config.ranking.keyword_weight);
+    bencher.bench(|| apps::scan(&settings));
+}
+
+/// Evaluation alone, without the engine.
+#[divan::bench(args = ["1+2", "10% of 200", "5 km to miles", "ar"])]
+fn calculate(bencher: divan::Bencher, text: &str) {
+    let calculator = calculator::Calculator::new(&defaults().providers.calculator);
+    bencher.bench(|| calculator.evaluate(divan::black_box(text)));
+}
+
+/// Parsing Raycast's public script corpus (needs `.refs/script-commands`).
+#[divan::bench(sample_count = 20)]
+fn index_script_corpus(bencher: divan::Bencher) {
+    let config = defaults();
+    let mut settings =
+        scripts::Settings::from_config(&config.providers.scripts, config.ranking.keyword_weight);
+    settings.directories = vec![
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.refs/script-commands/commands"),
+    ];
+    bencher.bench(|| scripts::scan(&settings));
+}

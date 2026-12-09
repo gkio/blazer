@@ -1,0 +1,5 @@
+[bindings.swift]
+module_name = "BlazerCore"
+ffi_module_name = "BlazerFFI"
+ffi_module_filename = "BlazerFFI"
+generate_module_map = false

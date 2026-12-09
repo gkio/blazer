@@ -40,7 +40,7 @@ impl blazer_core::Listener for Forward {
 }
 
 #[derive(uniffi::Object)]
-pub struct Engine(Arc<blazer_core::Engine>);
+pub struct Engine(pub(crate) Arc<blazer_core::Engine>);
 
 #[uniffi::export]
 impl Engine {

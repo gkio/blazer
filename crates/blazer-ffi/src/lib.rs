@@ -8,11 +8,15 @@
 
 #![allow(clippy::needless_pass_by_value)] // UniFFI passes owned values across the boundary.
 
+mod clipboard;
 mod convert;
 mod engine;
 mod results;
 mod types;
 
+pub use clipboard::{
+    ClipboardCapture, ClipboardOffer, ClipboardSettings, PasteboardContent, PasteboardData,
+};
 pub use engine::{Engine, EngineListener};
 pub use results::ResultSet;
 pub use types::*;

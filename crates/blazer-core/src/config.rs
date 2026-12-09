@@ -40,6 +40,8 @@ pub enum ConfigError {
         path: PathBuf,
         source: Box<toml_edit::TomlError>,
     },
+    #[error("invalid clipboard ignore pattern: {0}")]
+    Pattern(Box<regex::Error>),
     #[error("cannot write {path}: {source}")]
     Write {
         path: PathBuf,
@@ -153,6 +155,7 @@ pub struct ProvidersConfig {
     pub calculator: CalculatorConfig,
     pub scripts: ScriptsConfig,
     pub commands: CommandsConfig,
+    pub clipboard: ClipboardConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -177,6 +180,57 @@ pub struct CalculatorConfig {
     pub icon: String,
     pub timeout_ms: u64,
     pub aliases: BTreeMap<String, String>,
+}
+
+/// How text is matched inside Clipboard History.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClipboardSearch {
+    /// Every typed word appears in the clip, case-insensitively.
+    Substring,
+    /// The launcher's fuzzy matcher.
+    Fuzzy,
+}
+
+/// Clipboard history: capture rules, retention and presentation.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClipboardConfig {
+    pub enabled: bool,
+    pub weight: f32,
+    pub title: String,
+    pub placeholder: String,
+    pub icon: String,
+    pub in_root: bool,
+    pub capture_check_delays_ms: Vec<u64>,
+    pub max_items: usize,
+    pub max_age_days: u64,
+    pub max_item_bytes: usize,
+    pub max_representation_bytes: usize,
+    pub inline_capture_max_bytes: usize,
+    pub inline_text_max_bytes: usize,
+    pub search_mode: ClipboardSearch,
+    pub search_max_chars: usize,
+    pub title_max_chars: usize,
+    pub captured_types: Vec<String>,
+    pub plain_text_type: String,
+    pub file_url_type: String,
+    pub image_types: Vec<String>,
+    pub dropped_types: Vec<String>,
+    pub dropped_type_prefixes: Vec<String>,
+    pub ignored_types: Vec<String>,
+    pub dedupe_ignored_types: Vec<String>,
+    pub ignored_apps: Vec<String>,
+    pub ignored_patterns: Vec<String>,
+    pub marker_type: String,
+    pub link_schemes: Vec<String>,
+    pub text_label: String,
+    pub link_label: String,
+    pub image_label: String,
+    pub files_label: String,
+    pub pinned_label: String,
+    pub text_icon: String,
+    pub link_icon: String,
 }
 
 /// Root commands that open a provider's scope.
@@ -283,6 +337,8 @@ impl Config {
         self.launcher_shortcut()?;
         self.hyper_key()?;
         self.hotkeys()?;
+        regex::RegexSet::new(&self.providers.clipboard.ignored_patterns)
+            .map_err(|e| ConfigError::Pattern(Box::new(e)))?;
         Ok(())
     }
 }

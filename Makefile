@@ -21,6 +21,7 @@ core:
 
 bindings: core
 	cargo run -q --release -p uniffi-bindgen -- generate --library $(RUST_LIB) --language swift --out-dir $(BUILD)/gen
+	mkdir -p $(FFI_DIR) $(CORE_DIR)
 	cp $(BUILD)/gen/BlazerFFI.h $(FFI_DIR)/BlazerFFI.h
 	cp $(BUILD)/gen/BlazerCore.swift $(CORE_DIR)/BlazerCore.swift
 

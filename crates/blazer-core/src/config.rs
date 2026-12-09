@@ -79,7 +79,6 @@ pub struct HyperKeyConfig {
 pub struct BehaviorConfig {
     pub compact: bool,
     pub hide_on_blur: bool,
-    pub reset_after_seconds: u32,
     pub config_reload_debounce_ms: u64,
 }
 
@@ -199,6 +198,7 @@ pub struct GlyphsConfig {
     pub placeholder: String,
     pub icon: String,
     pub in_root: bool,
+    pub layout: crate::model::ScopeLayout,
     pub include_symbols: bool,
     pub skin_tone: u8,
     pub emoji_kind: String,
@@ -216,6 +216,7 @@ pub struct SnippetsConfig {
     pub placeholder: String,
     pub icon: String,
     pub in_root: bool,
+    pub layout: crate::model::ScopeLayout,
     pub directories: Vec<String>,
     pub max_depth: usize,
     pub watch_debounce_ms: u64,
@@ -261,6 +262,7 @@ pub struct ClipboardConfig {
     pub placeholder: String,
     pub icon: String,
     pub in_root: bool,
+    pub layout: crate::model::ScopeLayout,
     pub capture_check_delays_ms: Vec<u64>,
     pub max_items: usize,
     pub max_age_days: u64,

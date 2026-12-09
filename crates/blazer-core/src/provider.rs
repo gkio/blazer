@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crate::model::{Action, Icon, Item, Outcome};
+use crate::model::{Action, Icon, Item, Outcome, ScopeLayout};
 use crate::query::{Haystack, Match, Matcher, Query};
 
 /// Static facts about a provider.
@@ -39,6 +39,7 @@ pub struct Scope {
     pub icon: Icon,
     /// Also search the items from the root search.
     pub in_root: bool,
+    pub layout: ScopeLayout,
 }
 
 /// Where a hit is placed, before any score comparison.

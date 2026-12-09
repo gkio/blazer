@@ -5,7 +5,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use blazer_core::model::{Accessory, Effect, Outcome, ToastStyle};
+use blazer_core::model::{Accessory, Effect, Outcome, ScopeLayout, ToastStyle};
 use blazer_core::snippets::expander::Input as KeyboardInput;
 use blazer_core::snippets::{Expansion, ExpansionBody, Injection, Method};
 use blazer_core::{Engine, EngineError, Listener};
@@ -675,7 +675,7 @@ fn emoji_picker_is_opened_from_root_search() {
     let outcome = f.engine.activate(&key, "open", &[]).unwrap();
     assert!(matches!(
         outcome.effects.as_slice(),
-        [Effect::EnterScope { scope, .. }] if scope == "glyphs"
+        [Effect::EnterScope { scope, layout: ScopeLayout::Grid, .. }] if scope == "glyphs"
     ));
 }
 

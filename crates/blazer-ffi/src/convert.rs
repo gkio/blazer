@@ -86,7 +86,6 @@ pub fn settings(config: &Config) -> Result<Settings, EngineError> {
         behavior: Behavior {
             compact: config.behavior.compact,
             hide_on_blur: config.behavior.hide_on_blur,
-            reset_after_seconds: config.behavior.reset_after_seconds,
         },
     })
 }
@@ -97,7 +96,7 @@ use blazer_core::model as core;
 
 use crate::types::{
     Accessory, Action, Argument, ArgumentKind, Choice, Effect, HotkeyBinding, Icon, Item, Outcome,
-    Representation, RepresentationData, ToastStyle,
+    Representation, RepresentationData, ScopeLayout, ToastStyle,
 };
 
 impl From<blazer_core::EngineError> for EngineError {
@@ -217,10 +216,16 @@ impl From<core::Effect> for Effect {
                 scope,
                 title,
                 placeholder,
+                layout,
             } => Self::EnterScope {
                 scope,
                 title,
                 placeholder,
+                layout: match layout {
+                    core::ScopeLayout::List => ScopeLayout::List,
+                    core::ScopeLayout::Grid => ScopeLayout::Grid,
+                    core::ScopeLayout::Preview => ScopeLayout::Preview,
+                },
             },
             core::Effect::SetQuery { text } => Self::SetQuery { text },
             core::Effect::RecordHotkey { key } => Self::RecordHotkey { key },

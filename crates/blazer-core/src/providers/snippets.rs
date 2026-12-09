@@ -86,6 +86,7 @@ impl SnippetsProvider {
                         name: config.icon.clone(),
                     },
                     in_root: config.in_root,
+                    layout: config.layout,
                 }),
             },
             store,

@@ -113,6 +113,7 @@ impl Provider for CommandsProvider {
                 scope: command.provider.to_owned(),
                 title: command.scope.title.clone(),
                 placeholder: command.scope.placeholder.clone(),
+                layout: command.scope.layout,
             }])),
             other => Err(ProviderError::UnknownAction(other.to_owned())),
         }

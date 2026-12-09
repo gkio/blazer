@@ -16,7 +16,6 @@ include_shift = true
 [behavior]
 compact = true
 hide_on_blur = true
-reset_after_seconds = 90
 # Apply edits to this file this long after the last save.
 config_reload_debounce_ms = 300
 
@@ -140,6 +139,8 @@ placeholder = "Search emoji and symbols"
 icon = "face.smiling"
 # Also list emoji in the root search (off: they would crowd out apps).
 in_root = false
+# How the scope shows its items: "list", "grid" or "preview" (list + preview).
+layout = "grid"
 include_symbols = true
 # 0 = default yellow; 1-5 = light to dark, applied when pasting or copying.
 skin_tone = 0
@@ -155,6 +156,8 @@ title = "Search Snippets"
 placeholder = "Search snippets..."
 icon = "text.quote"
 in_root = false
+# How the scope shows its items: "list", "grid" or "preview" (list + preview).
+layout = "preview"
 # TOML files with [[snippets]] tables: name, keyword, text, and optionally
 # word, propagate_case, apps, exclude_apps.
 directories = ["~/.config/blazer/snippets"]
@@ -201,6 +204,8 @@ placeholder = "Search clipboard history"
 icon = "doc.on.clipboard"
 # Also search clips from the root search.
 in_root = false
+# How the scope shows its items: "list", "grid" or "preview" (list + preview).
+layout = "preview"
 # macOS has no public pasteboard-change notification, and Blazer never polls.
 # The shell checks NSPasteboard.changeCount only after events that can copy
 # (⌘C/⌘X, mouse up, app switch, opening the history, wake). Apps write the

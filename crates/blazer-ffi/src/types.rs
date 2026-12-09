@@ -161,6 +161,7 @@ pub enum Effect {
         scope: String,
         title: String,
         placeholder: String,
+        layout: ScopeLayout,
     },
     /// Ask before running `action_id` on `key`; on approval the shell calls
     /// `Engine::activate(key, action_id)`. Carries data, not copy: the shell
@@ -177,6 +178,15 @@ pub enum Effect {
     ArrangeWindow {
         action: String,
     },
+}
+
+/// How a scope's items are presented.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ScopeLayout {
+    List,
+    Grid,
+    /// Rows beside a preview of the selected item.
+    Preview,
 }
 
 /// One pasteboard representation: a UTI and its data.
@@ -267,8 +277,6 @@ pub struct Behavior {
     /// Show only the search bar until the first keystroke.
     pub compact: bool,
     pub hide_on_blur: bool,
-    /// Seconds after hiding before the query is cleared on next show.
-    pub reset_after_seconds: u32,
 }
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]

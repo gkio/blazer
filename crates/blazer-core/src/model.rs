@@ -85,6 +85,18 @@ pub struct Outcome {
     pub dismiss: bool,
 }
 
+/// How a scope's items are presented.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScopeLayout {
+    /// Rows, like root search.
+    List,
+    /// A grid of large icons (emoji).
+    Grid,
+    /// Rows beside a preview of the selected item (clipboard, snippets).
+    Preview,
+}
+
 /// One pasteboard representation of a piece of content (a UTI and its data).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Representation {
@@ -183,6 +195,7 @@ pub enum Effect {
         scope: String,
         title: String,
         placeholder: String,
+        layout: ScopeLayout,
     },
     /// Ask the user before running `action_id` on `key`; the shell calls
     /// `activate(key, action_id)` only if they agree.

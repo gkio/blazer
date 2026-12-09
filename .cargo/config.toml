@@ -1,2 +1,8 @@
 [target.aarch64-apple-darwin]
 rustflags = ["-C", "target-cpu=apple-m1"]
+
+# The app's minimum macOS (Package.swift .v26, Info.plist LSMinimumSystemVersion).
+# C code built by dependencies (SQLite, BLAKE3) must target it too, or the
+# Swift link warns about objects built for a newer macOS.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "26.0"

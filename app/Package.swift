@@ -29,6 +29,8 @@ let package = Package(
         .executableTarget(
             name: "Blazer",
             dependencies: ["BlazerCore", "BlazerUI"],
+            // Command icons (bundled:<name> in the config).
+            resources: [.copy("Resources/Icons")],
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),

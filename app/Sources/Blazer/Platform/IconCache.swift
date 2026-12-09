@@ -30,8 +30,46 @@ final class IconCache {
             NSImage(systemSymbolName: name, accessibilityDescription: nil)
         case let .emoji(text):
             Self.render(emoji: text)
+        case let .bundled(name):
+            Self.bundled(name) ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
+        case let .layout(x, y, width, height):
+            Self.render(layout: CGRect(x: x, y: y, width: width, height: height))
         case .url:
             nil // ponytail: remote icons not fetched yet; add an async loader when a plugin needs it.
+        }
+    }
+
+    /// The app's own resources (SwiftPM's resource bundle), looked up
+    /// without SwiftPM's accessor, which crashes when the bundle is missing.
+    private static let resources: Bundle? = {
+        let name = "Blazer_Blazer.bundle"
+        let places = [Bundle.main.resourceURL, Bundle.main.executableURL?.deletingLastPathComponent()]
+        return places.lazy.compactMap { $0.flatMap { Bundle(url: $0.appending(path: name)) } }.first
+    }()
+
+    private static func bundled(_ name: String) -> NSImage? {
+        resources?.url(forResource: name, withExtension: "png", subdirectory: "Icons").flatMap(NSImage.init(contentsOf:))
+    }
+
+    /// A screen with `area` (unit rect, origin top-left) filled, in white on
+    /// an accent tile. Drawn when displayed, so it follows the accent color
+    /// and appearance.
+    private static func render(layout area: CGRect) -> NSImage {
+        NSImage(size: NSSize(width: 64, height: 64), flipped: true) { rect in
+            let tile = rect.insetBy(dx: 2, dy: 2)
+            NSColor.controlAccentColor.setFill()
+            NSBezierPath(roundedRect: tile, xRadius: tile.width * 0.225, yRadius: tile.width * 0.225).fill()
+            let screen = NSRect(x: tile.minX + tile.width * 0.17, y: tile.minY + tile.height * 0.25, width: tile.width * 0.66, height: tile.height * 0.5)
+            let outline = NSBezierPath(roundedRect: screen, xRadius: 4, yRadius: 4)
+            outline.lineWidth = 3
+            NSColor.white.setStroke()
+            outline.stroke()
+            let inner = screen.insetBy(dx: 4.5, dy: 4.5)
+            let fill = NSRect(x: inner.minX + area.minX * inner.width, y: inner.minY + area.minY * inner.height,
+                              width: area.width * inner.width, height: area.height * inner.height)
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: fill, xRadius: 2, yRadius: 2).fill()
+            return true
         }
     }
 
@@ -57,6 +95,8 @@ private extension Icon {
         case let .symbol(name): "symbol:\(name)"
         case let .emoji(text): "emoji:\(text)"
         case let .url(url): "url:\(url)"
+        case let .bundled(name): "bundled:\(name)"
+        case let .layout(x, y, width, height): "layout:\(x),\(y),\(width),\(height)"
         }
     }
 }

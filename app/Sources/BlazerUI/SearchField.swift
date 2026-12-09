@@ -43,6 +43,8 @@ public final class SearchField: NSStackView {
         leading.target = self
         leading.action = #selector(backClicked)
         leading.setContentHuggingPriority(.required, for: .horizontal)
+        // One slot for both ‹ and the magnifier, so the text never shifts.
+        leading.widthAnchor.constraint(equalToConstant: ceil(font.pointSize * 1.15)).isActive = true
         setScoped(false)
 
         field.isBordered = false

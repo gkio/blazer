@@ -1167,3 +1167,18 @@ fn earlier_copies_come_from_history() {
         .unwrap();
     assert_eq!(injection.text, "older");
 }
+
+#[test]
+fn placeholder_format_changes_reach_quicklinks_on_reload() {
+    let f = quicklinks(
+        "[[providers.quicklinks.links]]\nname = \"Day\"\nlink = \"https://example.com/{date}\"\n",
+    );
+    // Only the placeholder formats change; the links stay the same.
+    append(
+        &f.config_path(),
+        "[placeholders]\ndate_format = \"'fixed'\"\n",
+    );
+    f.engine.reload().unwrap();
+    let outcome = f.engine.activate("quicklinks:Day", "open", &[]).unwrap();
+    assert_eq!(outcome.effects, opens("https://example.com/fixed"));
+}

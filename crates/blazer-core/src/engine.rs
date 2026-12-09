@@ -337,7 +337,10 @@ impl Engine {
         {
             self.snippets.reconfigure(snippet_settings(&config)?);
         }
+        // Providers are built from these sections; anything else (appearance,
+        // ranking weights read per query) applies without a rebuild.
         let providers = if config.providers == current.config.providers
+            && config.placeholders == current.config.placeholders
             // Did the configured value change? Exact, not approximate.
             && config.ranking.keyword_weight.to_bits()
                 == current.config.ranking.keyword_weight.to_bits()

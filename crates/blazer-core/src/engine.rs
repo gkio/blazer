@@ -571,13 +571,12 @@ impl Engine {
                 usage.bonus(hit_key(hit, snapshots))
             };
             hit.rank = hit.matched.score * info.weight + usage_weight * bonus;
+            hit.order = sort_key(hit);
         }
+        // Integer comparison first; the item key only breaks exact ties.
         let order = |a: &Hit, b: &Hit| -> Ordering {
-            a.placement
-                .cmp(&b.placement)
-                .then(b.matched.tier.cmp(&a.matched.tier))
-                .then(b.rank.total_cmp(&a.rank))
-                .then(a.matched.length.cmp(&b.matched.length))
+            a.order
+                .cmp(&b.order)
                 .then_with(|| hit_key(a, snapshots).cmp(hit_key(b, snapshots)))
         };
         if hits.len() > limit && limit > 0 {
@@ -674,6 +673,22 @@ fn snippet_settings(config: &Config) -> Result<snippets::Settings, ConfigError> 
         &config.placeholders,
         config.ranking.keyword_weight,
     )
+}
+
+/// Ranking order as one integer, smallest first: placement (pinned sections
+/// in their order, then ranked), then match tier (best first), then score
+/// (highest first), then matched length (shortest first).
+fn sort_key(hit: &Hit) -> u128 {
+    let placement: u128 = match hit.placement {
+        Placement::Pinned(order) => u128::from(order),
+        Placement::Ranked => 1 << 8,
+    };
+    let tier = u128::from(u8::MAX - hit.matched.tier as u8);
+    // For non-negative floats the bit pattern orders like the value;
+    // inverting it puts higher scores first.
+    let score = u128::from(!hit.rank.max(0.0).to_bits());
+    let length = u128::from(hit.matched.length);
+    placement << 96 | tier << 88 | score << 32 | length
 }
 
 /// The user's config text, or `None` when there is no file.

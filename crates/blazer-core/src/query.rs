@@ -113,16 +113,23 @@ pub struct Haystack {
     length: u32,
     initials: String,
     chars: Utf32String,
-    /// Each word is an alternative name (emoji keywords), not part of a title.
-    words_are_names: bool,
+    /// Byte offsets of word starts in `folded`, computed once.
+    starts: Box<[u32]>,
+    /// For keyword lists: byte ranges of each whitespace-separated name.
+    /// Empty for ordinary text.
+    names: Box<[(u32, u32)]>,
     mask: u64,
 }
 
 impl Haystack {
     pub fn new(text: &str) -> Self {
         let folded = fold(text);
-        let initials = word_starts(&folded)
-            .filter_map(|i| folded[i..].chars().next())
+        let starts: Box<[u32]> = word_starts(&folded)
+            .filter_map(|i| u32::try_from(i).ok())
+            .collect();
+        let initials = starts
+            .iter()
+            .filter_map(|&i| folded[i as usize..].chars().next())
             .collect();
         let length = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
         Self {
@@ -130,18 +137,26 @@ impl Haystack {
             folded,
             length,
             initials,
-            words_are_names: false,
+            starts,
+            names: Box::default(),
             mask: char_mask(text),
         }
     }
 
     /// Space-separated alternative names ("wave hello bye"): a query equal
-    /// to one word is an exact match, a prefix of one a prefix match.
+    /// to one name is an exact match, a prefix of one a prefix match.
     pub fn keywords(text: &str) -> Self {
-        Self {
-            words_are_names: true,
-            ..Self::new(text)
-        }
+        let haystack = Self::new(text);
+        let base = haystack.folded.as_ptr() as usize;
+        let names = haystack
+            .folded
+            .split_whitespace()
+            .filter_map(|word| {
+                let start = u32::try_from(word.as_ptr() as usize - base).ok()?;
+                Some((start, start + u32::try_from(word.len()).ok()?))
+            })
+            .collect();
+        Self { names, ..haystack }
     }
 
     pub fn folded(&self) -> &str {
@@ -149,12 +164,15 @@ impl Haystack {
     }
 
     fn tier(&self, query: &str) -> Tier {
-        if self.words_are_names {
-            let mut words = self.folded.split_whitespace();
-            if words.clone().any(|w| w == query) {
+        if !self.names.is_empty() {
+            let names = self
+                .names
+                .iter()
+                .map(|&(start, end)| &self.folded[start as usize..end as usize]);
+            if names.clone().any(|name| name == query) {
                 return Tier::Exact;
             }
-            if words.any(|w| w.starts_with(query)) {
+            if names.into_iter().any(|name| name.starts_with(query)) {
                 return Tier::Prefix;
             }
         }
@@ -162,9 +180,11 @@ impl Haystack {
             Tier::Exact
         } else if self.folded.starts_with(query) {
             Tier::Prefix
-        } else if word_starts(&self.folded)
+        } else if self
+            .starts
+            .iter()
             .skip(1)
-            .any(|i| self.folded[i..].starts_with(query))
+            .any(|&i| self.folded[i as usize..].starts_with(query))
         {
             Tier::WordPrefix
         } else if self.initials.starts_with(query) {
@@ -185,7 +205,8 @@ impl Haystack {
             return false;
         };
         let rest = &query[first.len_utf8()..];
-        word_starts(&self.folded).any(|start| {
+        self.starts.iter().any(|&start| {
+            let start = start as usize;
             self.folded[start..].starts_with(first)
                 && is_subsequence(rest, &self.folded[start + first.len_utf8()..])
         })

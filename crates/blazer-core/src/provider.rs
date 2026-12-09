@@ -124,6 +124,9 @@ pub(crate) struct Hit {
     pub matched: Match,
     /// Final score: weighted match plus usage bonus; set by the engine.
     pub rank: f32,
+    /// The ranking order packed into one integer (smaller first); set by
+    /// the engine so sorting compares integers, not a comparator chain.
+    pub order: u128,
 }
 
 /// Collects one query's hits from all providers.
@@ -159,6 +162,7 @@ impl Sink<'_> {
             placement,
             matched,
             rank: 0.0,
+            order: 0,
         });
     }
 }

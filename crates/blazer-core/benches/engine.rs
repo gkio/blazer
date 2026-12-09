@@ -159,3 +159,9 @@ fn snippet_expansion(bencher: divan::Bencher) {
             .count()
     });
 }
+
+/// Bold-letter ranges for one visible row.
+#[divan::bench(args = [("saf", "Safari"), ("vsc", "Visual Studio Code"), ("cr", "Café 🚀 Rust")])]
+fn highlights(bencher: divan::Bencher, (query, title): (&str, &str)) {
+    bencher.bench(|| blazer_core::query::highlights(divan::black_box(query), title));
+}

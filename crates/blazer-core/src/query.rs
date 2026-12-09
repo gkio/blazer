@@ -6,8 +6,12 @@
 //! fuzzy match above a prefix match.
 
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
-use nucleo_matcher::{Config, Utf32String, chars};
+use std::cell::RefCell;
+use std::ops::Range;
+
+use nucleo_matcher::{Config, Utf32Str, Utf32String, chars};
 use unicode_normalization::UnicodeNormalization;
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Upper bound of nucleo's score per needle character: `SCORE_MATCH` (16)
 /// plus the boundary bonus (8) doubled for the first character. Used only to
@@ -267,9 +271,63 @@ impl Matcher {
     }
 }
 
+/// The parts of `text` that `query` matches, as merged UTF-16 ranges in
+/// order (for drawing matched letters in bold); empty when it doesn't match.
+pub fn highlights(query: &str, text: &str) -> Vec<Range<u32>> {
+    thread_local! {
+        static MATCHER: RefCell<Matcher> = RefCell::default();
+    }
+    let query = Query::new(query);
+    let mut chars = Vec::new();
+    let mut indices = Vec::new();
+    let matched = MATCHER.with_borrow_mut(|matcher| {
+        query.pattern.indices(
+            Utf32Str::new(text, &mut chars),
+            &mut matcher.0,
+            &mut indices,
+        )
+    });
+    if query.is_empty() || matched.is_none() {
+        return Vec::new();
+    }
+    indices.sort_unstable();
+    indices.dedup();
+    // nucleo indexes grapheme clusters; text views index UTF-16 units.
+    let mut wanted = indices.into_iter().peekable();
+    let mut ranges: Vec<Range<u32>> = Vec::new();
+    let mut offset = 0;
+    for (index, grapheme) in (0u32..).zip(text.graphemes(true)) {
+        let length = u32::try_from(grapheme.encode_utf16().count()).unwrap_or(u32::MAX);
+        if wanted.next_if_eq(&index).is_some() {
+            match ranges.last_mut() {
+                Some(last) if last.end == offset => last.end += length,
+                _ => ranges.push(offset..offset + length),
+            }
+        }
+        offset += length;
+    }
+    ranges
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn highlights_merge_adjacent_letters() {
+        assert_eq!(highlights("saf", "Safari"), vec![0..3]);
+    }
+
+    #[test]
+    fn highlights_are_in_utf16_units() {
+        // The emoji is one grapheme but two units: "R" is grapheme 7, unit 8.
+        assert_eq!(highlights("cr", "Café 🚀 Rust"), [0..1, 8..9]);
+    }
+
+    #[test]
+    fn highlights_of_a_non_match_are_empty() {
+        assert_eq!(highlights("xyz", "Safari"), Vec::<Range<u32>>::new());
+    }
 
     fn tier(haystack: &str, query: &str) -> Option<Tier> {
         Matcher::default()

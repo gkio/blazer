@@ -54,3 +54,23 @@ impl From<core::ResultSet> for ResultSet {
         Self(set)
     }
 }
+
+/// A span of text in UTF-16 units (`NSRange`-compatible).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TextRange {
+    pub start: u32,
+    pub length: u32,
+}
+
+/// The parts of `text` (a row's title) that `query` matches, for drawing
+/// matched letters in bold; empty when it doesn't match.
+#[uniffi::export]
+pub fn highlights(query: String, text: String) -> Vec<TextRange> {
+    blazer_core::query::highlights(&query, &text)
+        .into_iter()
+        .map(|range| TextRange {
+            start: range.start,
+            length: range.end - range.start,
+        })
+        .collect()
+}

@@ -20,7 +20,7 @@ pub use clipboard::{
     ClipboardCapture, ClipboardOffer, ClipboardSettings, PasteboardContent, PasteboardData,
 };
 pub use engine::{Engine, EngineListener};
-pub use results::ResultSet;
+pub use results::{ResultSet, TextRange, highlights};
 pub use snippets::{
     InjectionMethod, InjectionSettings, SnippetBody, SnippetExpansion, SnippetInjection,
 };

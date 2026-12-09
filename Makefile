@@ -31,6 +31,8 @@ app: bindings
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	cp app/.build/release/$(APP_NAME) $(APP)/Contents/MacOS/
+	@# SwiftPM resource bundles (images shipped with the app), if any.
+	for bundle in app/.build/release/*.bundle; do [ ! -d "$$bundle" ] || cp -R "$$bundle" $(APP)/Contents/Resources/; done
 	sed -e 's/$$(BUNDLE_ID)/$(BUNDLE_ID)/g' -e 's/$$(VERSION)/$(VERSION)/g' app/Resources/Info.plist > $(APP)/Contents/Info.plist
 	codesign --force --sign "$(or $(SIGN_ID),-)" $(APP)
 	@echo "built $(APP) (signed: $(or $(SIGN_ID),ad-hoc))"

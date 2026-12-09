@@ -39,7 +39,7 @@ row_icon_size = 32
 title_text_style = "title3"
 subtitle_text_style = "body"
 accessory_text_style = "callout"
-selected_symbol = "play"
+selected_symbol = ""
 hyper_glyph = "✦"
 animation_seconds = 0.18
 hud_seconds = 1.6
@@ -53,7 +53,7 @@ scope_max_results = 2000
 # Spotlight-style sections: the best result alone under top_hit_title, then
 # one section per provider (its section_title), ordered by its best result.
 # false: a single section titled results_title.
-group_by_provider = true
+group_by_provider = false
 top_hit_title = "Top Hit"
 results_title = "Results"
 
@@ -130,6 +130,21 @@ timeout_seconds = 60
 max_output_bytes = 65536
 watch_debounce_ms = 500
 rescan_after_seconds = 300
+
+[providers.glyphs]
+weight = 1.0
+section_title = "Emoji & Symbols"
+# The root command that opens the picker.
+title = "Search Emoji & Symbols"
+placeholder = "Search emoji and symbols"
+icon = "face.smiling"
+# Also list emoji in the root search (off: they would crowd out apps).
+in_root = false
+include_symbols = true
+# 0 = default yellow; 1-5 = light to dark, applied when pasting or copying.
+skin_tone = 0
+emoji_kind = "Emoji"
+symbol_kind = "Symbol"
 
 [providers.commands]
 section_title = "Commands"

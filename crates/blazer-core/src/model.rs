@@ -2,13 +2,6 @@
 
 use crate::shortcut::Shortcut;
 
-/// One snapshot of results for a query.
-#[derive(Debug, Clone, Default)]
-pub struct ResultSet {
-    pub generation: u64,
-    pub sections: Vec<Section>,
-}
-
 #[derive(Debug, Clone)]
 pub struct Section {
     pub title: String,

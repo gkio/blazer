@@ -1,0 +1,66 @@
+# Input for the glyph table generator (crates/glyph-gen): which Unicode
+# blocks count as symbols, under which group, and extra search words for
+# symbols whose Unicode names don't describe how people know them.
+
+[[blocks]]
+group = "Arrows"
+ranges = [["2190", "21FF"], ["27F0", "27FF"], ["2900", "297F"]]
+
+[[blocks]]
+group = "Math"
+ranges = [["2200", "22FF"], ["00B1", "00B1"], ["00D7", "00D7"], ["00F7", "00F7"]]
+
+[[blocks]]
+group = "Currency"
+ranges = [["20A0", "20C0"], ["00A2", "00A5"]]
+
+[[blocks]]
+group = "Technical"
+ranges = [["2300", "23FF"]]
+
+[[blocks]]
+group = "Punctuation"
+ranges = [["2010", "205E"], ["00A1", "00BF"]]
+
+[[blocks]]
+group = "Shapes"
+ranges = [["25A0", "25FF"]]
+
+[[blocks]]
+group = "Letterlike"
+ranges = [["2100", "214F"], ["2070", "209F"], ["2150", "218B"]]
+
+[[blocks]]
+group = "Pictographs"
+ranges = [["2600", "26FF"], ["2700", "27BF"], ["2460", "24FF"]]
+
+[[blocks]]
+group = "Box Drawing"
+ranges = [["2500", "259F"]]
+
+[[blocks]]
+group = "Greek"
+ranges = [["0391", "03C9"]]
+
+# Keyboard and other symbols, searchable by what they mean.
+[aliases]
+"⌘" = ["command", "cmd"]
+"⌥" = ["option", "opt", "alt"]
+"⇧" = ["shift"]
+"⌃" = ["control", "ctrl"]
+"⇪" = ["caps lock"]
+"↩" = ["return", "enter"]
+"⏎" = ["return", "enter"]
+"⌫" = ["delete", "backspace"]
+"⌦" = ["forward delete"]
+"⎋" = ["escape", "esc"]
+"⇥" = ["tab"]
+"⇤" = ["back tab", "shift tab"]
+"␣" = ["space"]
+"⏏" = ["eject"]
+"⌽" = ["power"]
+"⇞" = ["page up"]
+"⇟" = ["page down"]
+"↖" = ["home"]
+"↘" = ["end"]
+"" = ["apple", "apple logo"]

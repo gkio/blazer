@@ -60,7 +60,7 @@ impl Fixture {
     fn titles(&self, query: &str) -> Vec<String> {
         self.engine
             .query(query)
-            .sections
+            .materialised()
             .into_iter()
             .flat_map(|s| s.items)
             .map(|i| i.title)
@@ -81,7 +81,7 @@ impl Fixture {
     }
 
     fn key_of(&self, title: &str) -> String {
-        self.engine.query(title).sections[0]
+        self.engine.query(title).materialised()[0]
             .items
             .iter()
             .find(|i| i.title == title)
@@ -221,7 +221,7 @@ fn exact_match_ranks_first() {
 
 #[test]
 fn empty_query_has_no_sections() {
-    assert!(Fixture::new().engine.query("  ").sections.is_empty());
+    assert!(Fixture::new().engine.query("  ").materialised().is_empty());
 }
 
 #[test]
@@ -236,7 +236,7 @@ fn generations_increase() {
 
 #[test]
 fn calculator_answer_is_pinned_in_its_own_section() {
-    let sections = Fixture::new().engine.query("1+2").sections;
+    let sections = Fixture::new().engine.query("1+2").materialised();
     assert_eq!(
         (
             sections[0].title.as_str(),
@@ -249,7 +249,7 @@ fn calculator_answer_is_pinned_in_its_own_section() {
 fn section_titles(f: &Fixture, query: &str) -> Vec<(String, Vec<String>)> {
     f.engine
         .query(query)
-        .sections
+        .materialised()
         .into_iter()
         .map(|s| (s.title, s.items.into_iter().map(|i| i.title).collect()))
         .collect()
@@ -257,7 +257,8 @@ fn section_titles(f: &Fixture, query: &str) -> Vec<(String, Vec<String>)> {
 
 #[test]
 fn root_results_start_with_a_single_top_hit() {
-    let sections = section_titles(&Fixture::new(), "safari");
+    let f = grouped();
+    let sections = section_titles(&f, "safari");
     assert_eq!(
         sections[0],
         ("Top Hit".to_owned(), vec!["Safari".to_owned()])
@@ -266,27 +267,39 @@ fn root_results_start_with_a_single_top_hit() {
 
 #[test]
 fn remaining_results_are_grouped_by_provider_in_order_of_their_best_hit() {
+    let f = grouped();
     // "a": an app is the top hit; the other apps (prefix matches) outrank
-    // the only script ("Say Hello", a mid-word match), so they come first.
-    let sections = section_titles(&Fixture::new(), "a");
+    // the script ("Say Hello", mid-word) and the command ("Search Emoji &
+    // Symbols", mid-word), so Applications comes first.
+    let sections = section_titles(&f, "a");
     let titles: Vec<&str> = sections.iter().map(|(t, _)| t.as_str()).collect();
-    assert_eq!(titles, ["Top Hit", "Applications", "Script Commands"]);
+    assert_eq!(
+        titles,
+        ["Top Hit", "Applications", "Script Commands", "Commands"]
+    );
 }
 
 #[test]
 fn pinned_answers_stay_above_the_top_hit() {
-    let titles: Vec<String> = section_titles(&Fixture::new(), "1+2")
+    let f = grouped();
+    let titles: Vec<String> = section_titles(&f, "1+2")
         .into_iter()
         .map(|(title, _)| title)
         .collect();
     assert_eq!(titles.first().map(String::as_str), Some("Calculator"));
 }
 
-#[test]
-fn grouping_can_be_turned_off() {
+/// A fixture with Spotlight-style grouping turned on.
+fn grouped() -> Fixture {
     let f = Fixture::new();
-    append(&f.config_path(), "[search]\ngroup_by_provider = false\n");
+    append(&f.config_path(), "[search]\ngroup_by_provider = true\n");
     f.engine.reload().unwrap();
+    f
+}
+
+#[test]
+fn results_are_one_ranked_list_by_default() {
+    let f = Fixture::new();
     let titles: Vec<String> = section_titles(&f, "sa")
         .into_iter()
         .map(|(t, _)| t)
@@ -300,7 +313,7 @@ fn app_names_are_not_calculated() {
         Fixture::new()
             .engine
             .query("ar")
-            .sections
+            .materialised()
             .iter()
             .all(|s| s.title != "Calculator")
     );
@@ -343,7 +356,7 @@ fn assigned_hotkey_is_listed_shown_and_persisted() {
     f.engine
         .set_hotkey(&arc, Some("hyper+a".parse().unwrap()))
         .unwrap();
-    let item = f.engine.query("arc").sections[0].items[0].clone();
+    let item = f.engine.query("arc").materialised()[0].items[0].clone();
     let saved = std::fs::read_to_string(f.config_path()).unwrap();
     assert_eq!(
         (
@@ -567,7 +580,7 @@ fn saved_config_edits_apply_without_a_restart() {
     });
     let shown: usize = engine
         .query("a")
-        .sections
+        .materialised()
         .iter()
         .map(|s| s.items.len())
         .sum();
@@ -588,7 +601,7 @@ fn a_broken_config_keeps_the_last_good_one() {
         Duration::from_secs(10),
         |e| matches!(e, Event::Outcome(o) if matches!(o.effects.as_slice(), [Effect::Toast { style: ToastStyle::Failure, .. }])),
     );
-    assert!(reported.is_some() && !engine.query("arc").sections.is_empty());
+    assert!(reported.is_some() && !engine.query("arc").materialised().is_empty());
 }
 
 #[test]
@@ -614,4 +627,61 @@ fn dropping_the_engine_stops_its_watchers() {
     make_bundle(&apps, "Zed");
     let event = next_event(&rx, Duration::from_millis(1500), |_| true);
     assert!(event.is_none(), "{event:?}");
+}
+
+fn scope_titles(f: &Fixture, scope: &str, query: &str) -> Vec<String> {
+    f.engine
+        .query_scope(scope, query)
+        .materialised()
+        .into_iter()
+        .flat_map(|s| s.items)
+        .map(|i| i.title)
+        .collect()
+}
+
+#[test]
+fn emoji_picker_is_opened_from_root_search() {
+    let f = Fixture::new();
+    let key = f.key_of("Search Emoji & Symbols");
+    let outcome = f.engine.activate(&key, "open", &[]).unwrap();
+    assert!(matches!(
+        outcome.effects.as_slice(),
+        [Effect::EnterScope { scope, .. }] if scope == "glyphs"
+    ));
+}
+
+#[test]
+fn emoji_are_found_by_keyword_inside_their_scope() {
+    let titles = scope_titles(&Fixture::new(), "glyphs", "wave");
+    assert_eq!(titles.first().map(String::as_str), Some("Waving Hand"));
+}
+
+#[test]
+fn key_symbols_are_found_by_what_they_mean() {
+    let titles = scope_titles(&Fixture::new(), "glyphs", "cmd");
+    assert_eq!(
+        titles.first().map(String::as_str),
+        Some("Place Of Interest Sign")
+    );
+}
+
+#[test]
+fn browsing_the_emoji_scope_starts_with_the_first_emoji() {
+    let titles = scope_titles(&Fixture::new(), "glyphs", "");
+    assert_eq!(titles.first().map(String::as_str), Some("Grinning Face"));
+}
+
+#[test]
+fn emoji_stay_out_of_root_search() {
+    let titles = Fixture::new().titles("waving hand");
+    assert!(!titles.iter().any(|t| t == "Waving Hand"), "{titles:?}");
+}
+
+#[test]
+fn skin_tone_preference_applies_when_pasting() {
+    let f = Fixture::new();
+    append(&f.config_path(), "[providers.glyphs]\nskin_tone = 3\n");
+    f.engine.reload().unwrap();
+    let outcome = f.engine.activate("glyphs:👋", "paste", &[]).unwrap();
+    assert_eq!(outcome.effects, vec![Effect::paste_text("👋🏽")]);
 }

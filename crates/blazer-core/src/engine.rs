@@ -21,11 +21,12 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
-use crate::model::{Accessory, Action, Effect, Item, Outcome, ResultSet, Section, ToastStyle};
+use crate::model::{Action, Effect, Outcome, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
-use crate::providers::{apps, calculator, commands, scripts};
+use crate::providers::{apps, calculator, commands, glyphs, scripts};
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
+use crate::results::{ResultSet, Row, SectionRange};
 use crate::shortcut::Shortcut;
 use crate::watch::{Watch, watch};
 
@@ -67,7 +68,8 @@ pub struct HotkeyBinding {
 /// Everything derived from one configuration. Replaced whole on change.
 struct Catalog {
     config: Config,
-    hotkeys: HashMap<String, Shortcut>,
+    /// Shared with result sets, which mark bound items with their hotkey.
+    hotkeys: Arc<HashMap<String, Shortcut>>,
     /// Shared between catalogs while the provider settings stay the same,
     /// so an unrelated edit (a hotkey) doesn't re-index anything.
     providers: Arc<Vec<Box<dyn Provider>>>,
@@ -75,7 +77,7 @@ struct Catalog {
 
 impl Catalog {
     fn new(config: Config, providers: Arc<Vec<Box<dyn Provider>>>) -> Result<Self, ConfigError> {
-        let hotkeys = config.hotkeys()?.into_iter().collect();
+        let hotkeys = Arc::new(config.hotkeys()?.into_iter().collect());
         Ok(Self {
             config,
             hotkeys,
@@ -116,6 +118,10 @@ fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provide
                 max_age: Duration::from_secs(p.scripts.rescan_after_seconds),
             },
             Arc::clone(host),
+        )),
+        Box::new(glyphs::GlyphsProvider::new(
+            &p.glyphs,
+            glyphs::Settings::from_config(&p.glyphs, keyword_weight),
         )),
     ];
     // Root commands for every scoped provider.
@@ -312,10 +318,7 @@ impl Engine {
         };
         let browsing = query.is_empty() && scope.is_some();
         if query.is_empty() && !browsing {
-            return ResultSet {
-                generation,
-                sections: Vec::new(),
-            };
+            return ResultSet::empty(generation);
         }
         let snapshots: Vec<Option<Arc<dyn Snapshot>>> = catalog
             .providers
@@ -349,11 +352,14 @@ impl Engine {
             self.rank(hits, &snapshots, &catalog, limit);
         }
         let grouped = scope.is_none() && catalog.config.search.group_by_provider;
-        let sections = Self::materialise(hits.drain(..), &snapshots, &catalog, grouped);
-        ResultSet {
+        let (sections, rows) = Self::arrange(hits.drain(..), &catalog, grouped);
+        ResultSet::new(
             generation,
             sections,
-        }
+            rows,
+            snapshots,
+            Arc::clone(&catalog.hotkeys),
+        )
     }
 
     /// Actions for `key`, primary first; empty if the item is unknown.
@@ -521,75 +527,75 @@ impl Engine {
         hits.sort_unstable_by(order);
     }
 
-    /// Resolve ranked hits into sections: each provider's pinned results in
-    /// their own section, then one section for everything ranked.
-    /// Resolve ranked hits into sections: pinned answers first, each in
-    /// its provider's section. Then, when `grouped`, the single best result
-    /// as the top hit followed by one section per provider in the order of
-    /// its best remaining result; otherwise one results section. Items keep
-    /// their ranked order within a section.
-    fn materialise(
+    /// Order ranked hits into sections without building any item: pinned
+    /// answers first, each in its provider's section. Then, when `grouped`,
+    /// the single best result as the top hit followed by one section per
+    /// provider in the order of its best remaining result; otherwise one
+    /// results section. Hits keep their ranked order within a section.
+    fn arrange(
         hits: impl Iterator<Item = Hit>,
-        snapshots: &[Option<Arc<dyn Snapshot>>],
         catalog: &Catalog,
         grouped: bool,
-    ) -> Vec<Section> {
-        let mut pinned: Vec<(usize, Section)> = Vec::new();
-        let mut ranked: Vec<(usize, Item)> = Vec::new();
+    ) -> (Vec<SectionRange>, Vec<Row>) {
+        let mut pinned: Vec<(usize, Vec<Row>)> = Vec::new();
+        let mut ranked: Vec<Row> = Vec::new();
         for hit in hits {
-            let item = match hit.source {
-                HitSource::Lazy(local) => snapshots[hit.provider]
-                    .as_ref()
-                    .and_then(|s| s.resolve(local)),
-                HitSource::Ready(item) => Some(*item),
+            let row = Row {
+                provider: hit.provider,
+                source: hit.source,
             };
-            let Some(mut item) = item else { continue };
-            if let Some(&shortcut) = catalog.hotkeys.get(&item.key) {
-                item.accessories.push(Accessory::Hotkey { shortcut });
-            }
             if !matches!(hit.placement, Placement::Pinned(_)) {
-                ranked.push((hit.provider, item));
-            } else if let Some((_, section)) = pinned.last_mut().filter(|(p, _)| *p == hit.provider)
-            {
-                section.items.push(item);
+                ranked.push(row);
+            } else if let Some((_, group)) = pinned.last_mut().filter(|(p, _)| *p == row.provider) {
+                group.push(row);
             } else {
-                pinned.push((
-                    hit.provider,
-                    section(catalog.section_title(hit.provider), item),
-                ));
+                pinned.push((row.provider, vec![row]));
             }
         }
-        let mut sections: Vec<Section> = pinned.into_iter().map(|(_, s)| s).collect();
+        let mut layout = Layout::default();
+        for (provider, group) in pinned {
+            layout.push(catalog.section_title(provider), group);
+        }
         let search = &catalog.config.search;
         if !grouped {
             if !ranked.is_empty() {
-                sections.push(Section {
-                    title: search.results_title.clone(),
-                    items: ranked.into_iter().map(|(_, item)| item).collect(),
-                });
+                layout.push(search.results_title.clone(), ranked);
             }
-            return sections;
+            return (layout.sections, layout.rows);
         }
         let mut ranked = ranked.into_iter();
-        if let Some((_, top)) = ranked.next() {
-            sections.push(section(search.top_hit_title.clone(), top));
+        if let Some(top) = ranked.next() {
+            layout.push(search.top_hit_title.clone(), vec![top]);
         }
-        let mut groups: Vec<(usize, Section)> = Vec::new();
-        for (provider, item) in ranked {
-            match groups.iter_mut().find(|(p, _)| *p == provider) {
-                Some((_, group)) => group.items.push(item),
-                None => groups.push((provider, section(catalog.section_title(provider), item))),
+        let mut groups: Vec<(usize, Vec<Row>)> = Vec::new();
+        for row in ranked {
+            match groups.iter_mut().find(|(p, _)| *p == row.provider) {
+                Some((_, group)) => group.push(row),
+                None => groups.push((row.provider, vec![row])),
             }
         }
-        sections.extend(groups.into_iter().map(|(_, s)| s));
-        sections
+        for (provider, group) in groups {
+            layout.push(catalog.section_title(provider), group);
+        }
+        (layout.sections, layout.rows)
     }
 }
 
-fn section(title: String, first: Item) -> Section {
-    Section {
-        title,
-        items: vec![first],
+/// Sections and their rows, built in order.
+#[derive(Default)]
+struct Layout {
+    sections: Vec<SectionRange>,
+    rows: Vec<Row>,
+}
+
+impl Layout {
+    fn push(&mut self, title: String, rows: Vec<Row>) {
+        self.sections.push(SectionRange {
+            title,
+            start: self.rows.len(),
+            count: rows.len(),
+        });
+        self.rows.extend(rows);
     }
 }
 

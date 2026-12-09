@@ -108,6 +108,10 @@ impl Snapshot for AppIndex {
         &self.apps[local as usize].key
     }
 
+    fn has_subtitle(&self, _: u32) -> bool {
+        false
+    }
+
     fn resolve(&self, local: u32) -> Option<Item> {
         let app = self.apps.get(local as usize)?;
         Some(Item {

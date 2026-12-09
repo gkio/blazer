@@ -22,14 +22,32 @@ static ENGINE: LazyLock<Engine> = LazyLock::new(|| {
     Engine::new(Path::new("/nonexistent/config.toml"), &data).expect("engine starts")
 });
 
-/// Keystroke to ranked, materialised results.
+/// Rows a launcher shows at once: what the UI builds per keystroke.
+const VISIBLE_ROWS: usize = 8;
+
+/// What a keystroke costs: rank, then build the visible rows.
+fn visible(results: &blazer_core::results::ResultSet) -> usize {
+    (0..results.len().min(VISIBLE_ROWS))
+        .filter_map(|i| results.item(i))
+        .count()
+}
+
+/// Keystroke to ranked results with the visible rows built.
 #[divan::bench(args = ["a", "ar", "saf", "system settings", "xyz", "1+2", "5 km to miles"])]
 fn query(bencher: divan::Bencher, text: &str) {
     let engine = &*ENGINE;
-    bencher.bench(|| engine.query(divan::black_box(text)));
+    bencher.bench(|| visible(&engine.query(divan::black_box(text))));
 }
 
 /// Full scan of the application folders (startup and every change).
+/// Inside the Emoji & Symbols scope: "" browses all ~3,800 glyphs.
+#[divan::bench(args = ["", "s", "smile", "wave", "cmd", "arrow right"])]
+fn query_glyphs(bencher: divan::Bencher, text: &str) {
+    let engine = &*ENGINE;
+    let _ = engine.query_scope("glyphs", text); // build the index first
+    bencher.bench(|| visible(&engine.query_scope("glyphs", divan::black_box(text))));
+}
+
 #[divan::bench(sample_count = 30)]
 fn index_apps(bencher: divan::Bencher) {
     let config = defaults();

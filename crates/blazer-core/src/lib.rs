@@ -14,6 +14,7 @@ pub mod provider;
 pub mod providers;
 pub mod query;
 pub mod refresh;
+pub mod results;
 pub mod shortcut;
 pub mod text;
 pub mod watch;

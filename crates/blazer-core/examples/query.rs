@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let results = engine.query(&query);
         let elapsed = started.elapsed();
         println!("\n\"{query}\" ({elapsed:?})");
-        for section in results.sections {
+        for section in results.materialised() {
             println!("  {}", section.title);
             for item in section.items.iter().take(8) {
                 println!("    {:<32} {:<14} {}", item.title, item.kind, item.key);

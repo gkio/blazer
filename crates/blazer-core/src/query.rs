@@ -6,7 +6,7 @@
 //! fuzzy match above a prefix match.
 
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
-use nucleo_matcher::{Config, Utf32String};
+use nucleo_matcher::{Config, Utf32String, chars};
 use unicode_normalization::UnicodeNormalization;
 
 /// Upper bound of nucleo's score per needle character: `SCORE_MATCH` (16)
@@ -15,6 +15,22 @@ use unicode_normalization::UnicodeNormalization;
 const MAX_SCORE_PER_CHAR: f32 = 32.0;
 
 /// Case-folded, NFC-normalised text: the form tiers are compared in.
+/// One bit per ASCII letter or digit in `text`, after the matcher's own case
+/// folding and normalisation ('É' sets the bit for 'e'). Every query char
+/// must match some haystack char, so a haystack whose mask lacks a query bit
+/// cannot match: that check costs a nanosecond, a fuzzy match far more.
+/// Other characters set no bit, so they never cause a rejection.
+fn char_mask(text: &str) -> u64 {
+    text.chars().fold(0, |mask, c| {
+        let c = chars::normalize(chars::to_lower_case(c));
+        match c {
+            'a'..='z' => mask | 1 << (u32::from(c) - u32::from('a')),
+            '0'..='9' => mask | 1 << (26 + u32::from(c) - u32::from('0')),
+            _ => mask,
+        }
+    })
+}
+
 pub fn fold(text: &str) -> String {
     text.nfc().flat_map(char::to_lowercase).collect()
 }
@@ -26,6 +42,7 @@ pub struct Query {
     pub folded: String,
     pattern: Pattern,
     needle_chars: usize,
+    mask: u64,
 }
 
 impl Query {
@@ -40,6 +57,7 @@ impl Query {
         );
         let needle_chars = folded.chars().filter(|c| !c.is_whitespace()).count();
         Self {
+            mask: char_mask(&raw),
             raw,
             folded,
             pattern,
@@ -95,6 +113,9 @@ pub struct Haystack {
     length: u32,
     initials: String,
     chars: Utf32String,
+    /// Each word is an alternative name (emoji keywords), not part of a title.
+    words_are_names: bool,
+    mask: u64,
 }
 
 impl Haystack {
@@ -109,6 +130,17 @@ impl Haystack {
             folded,
             length,
             initials,
+            words_are_names: false,
+            mask: char_mask(text),
+        }
+    }
+
+    /// Space-separated alternative names ("wave hello bye"): a query equal
+    /// to one word is an exact match, a prefix of one a prefix match.
+    pub fn keywords(text: &str) -> Self {
+        Self {
+            words_are_names: true,
+            ..Self::new(text)
         }
     }
 
@@ -117,6 +149,15 @@ impl Haystack {
     }
 
     fn tier(&self, query: &str) -> Tier {
+        if self.words_are_names {
+            let mut words = self.folded.split_whitespace();
+            if words.clone().any(|w| w == query) {
+                return Tier::Exact;
+            }
+            if words.any(|w| w.starts_with(query)) {
+                return Tier::Prefix;
+            }
+        }
         if self.folded == query {
             Tier::Exact
         } else if self.folded.starts_with(query) {
@@ -191,6 +232,7 @@ impl Matcher {
         let max = MAX_SCORE_PER_CHAR * query.needle_chars.max(1) as f32;
         fields
             .iter()
+            .filter(|(haystack, _)| haystack.mask & query.mask == query.mask)
             .filter_map(|(haystack, weight)| {
                 let raw = query.pattern.score(haystack.chars.slice(..), &mut self.0)?;
                 let score = (raw as f32 / max).min(1.0) * weight;
@@ -215,6 +257,48 @@ mod tests {
     }
 
     #[test]
+    fn accented_haystacks_match_plain_queries() {
+        assert!(tier("Café Résumé", "cafe resume").is_some());
+    }
+
+    #[test]
+    fn a_haystack_missing_a_query_letter_is_rejected() {
+        assert_eq!(tier("Safari", "safz"), None);
+    }
+
+    /// The prefilter only skips work: results equal unfiltered matching.
+    #[test]
+    fn prefilter_never_changes_a_result() {
+        let haystacks = [
+            "Safari",
+            "Café Résumé",
+            "System Settings",
+            "1Password 7",
+            "Ünïcödé Tëxt",
+            "waving hand",
+            "place of interest sign",
+            "C++ & Rust!",
+            "über straße",
+        ];
+        let queries = [
+            "s", "sa", "cafe", "résumé", "1p", "7", "uni", "wave", "c++", "strasse", "xyz", "ü",
+        ];
+        let mut matcher = Matcher::default();
+        for text in haystacks {
+            let haystack = Haystack::new(text);
+            for q in queries {
+                let query = Query::new(q);
+                let unfiltered = query
+                    .pattern
+                    .score(haystack.chars.slice(..), &mut matcher.0)
+                    .is_some();
+                let filtered = matcher.score(&query, &[(haystack.clone(), 1.0)]).is_some();
+                assert_eq!(filtered, unfiltered, "{text:?} / {q:?}");
+            }
+        }
+    }
+
+    #[test]
     fn exact_match_is_case_insensitive() {
         assert_eq!(tier("Safari", "safari"), Some(Tier::Exact));
     }
@@ -235,6 +319,22 @@ mod tests {
     #[test]
     fn letters_following_a_word_start_match_anchored() {
         assert_eq!(tier("Activity Monitor", "ar"), Some(Tier::Anchored));
+    }
+
+    fn keyword_tier(keywords: &str, query: &str) -> Option<Tier> {
+        Matcher::default()
+            .score(&Query::new(query), &[(Haystack::keywords(keywords), 1.0)])
+            .map(|m| m.tier)
+    }
+
+    #[test]
+    fn a_whole_keyword_matches_exactly() {
+        assert_eq!(keyword_tier("bye hello wave yo", "wave"), Some(Tier::Exact));
+    }
+
+    #[test]
+    fn the_start_of_a_keyword_matches_as_prefix() {
+        assert_eq!(keyword_tier("bye hello wave yo", "wav"), Some(Tier::Prefix));
     }
 
     #[test]

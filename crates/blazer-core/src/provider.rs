@@ -64,6 +64,13 @@ pub trait Snapshot: Send + Sync {
 
     /// Materialise a hit pushed with [`Sink::push`].
     fn resolve(&self, local: u32) -> Option<Item>;
+
+    /// Whether the resolved item has a subtitle. Override when it is known
+    /// without building the item.
+    fn has_subtitle(&self, local: u32) -> bool {
+        self.resolve(local)
+            .is_some_and(|item| item.subtitle.is_some())
+    }
 }
 
 pub trait Provider: Send + Sync {

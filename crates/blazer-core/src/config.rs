@@ -154,6 +154,7 @@ pub struct ProvidersConfig {
     pub calculator: CalculatorConfig,
     pub scripts: ScriptsConfig,
     pub commands: CommandsConfig,
+    pub glyphs: GlyphsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -180,6 +181,22 @@ pub struct CalculatorConfig {
     pub icon: String,
     pub timeout_ms: u64,
     pub aliases: BTreeMap<String, String>,
+}
+
+/// Emoji & Symbols picker.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GlyphsConfig {
+    pub weight: f32,
+    pub section_title: String,
+    pub title: String,
+    pub placeholder: String,
+    pub icon: String,
+    pub in_root: bool,
+    pub include_symbols: bool,
+    pub skin_tone: u8,
+    pub emoji_kind: String,
+    pub symbol_kind: String,
 }
 
 /// Root commands that open a provider's scope.

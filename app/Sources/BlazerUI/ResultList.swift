@@ -46,6 +46,11 @@ public final class ResultList: NSObject, ResultCollection {
 
     public var selectedIndex: Int? { table.selectedRow >= 0 ? table.selectedRow : nil }
     public var isEmpty: Bool { count == 0 }
+    /// One-line rows with smaller icons and no ⌘-number chips, for the
+    /// narrow list beside a preview.
+    public var isCompact = false {
+        didSet { if isCompact != oldValue { table.reloadData() } }
+    }
     public var rowStep: Int { 1 }
     public var movesHorizontally: Bool { false }
 
@@ -114,6 +119,7 @@ extension ResultList: NSTableViewDataSource, NSTableViewDelegate {
 
     public func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         if source?.layout(at: row) == .answer { return style.answerRowHeight }
+        if isCompact { return style.compactRowHeight }
         return source?.hasSubtitle(at: row) == true ? style.subtitleRowHeight : style.rowHeight
     }
 
@@ -146,7 +152,7 @@ extension ResultList: NSTableViewDataSource, NSTableViewDelegate {
         let id = NSUserInterfaceItemIdentifier("result")
         let cell = tableView.makeView(withIdentifier: id, owner: nil) as? ResultCell ?? ResultCell(style: style)
         cell.identifier = id
-        cell.configure(model, number: row < Self.numberedRows ? row + 1 : nil)
+        cell.configure(model, number: !isCompact && row < Self.numberedRows ? row + 1 : nil, compact: isCompact)
         cell.isSelected = row == tableView.selectedRow
         return cell
     }
@@ -235,6 +241,7 @@ private final class ResultCell: NSTableCellView {
     private let selectedIndicator = NSImageView()
     private let style: LauncherStyle
     private var shownAccessories: [RowAccessory] = []
+    private lazy var iconSide = icon.widthAnchor.constraint(equalToConstant: style.iconSize)
 
     var isSelected = false {
         didSet { selectedIndicator.isHidden = !isSelected || selectedIndicator.image == nil }
@@ -274,8 +281,8 @@ private final class ResultCell: NSTableCellView {
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: style.iconSize),
-            icon.heightAnchor.constraint(equalToConstant: style.iconSize),
+            iconSide,
+            icon.heightAnchor.constraint(equalTo: icon.widthAnchor),
             row.leadingAnchor.constraint(equalTo: leadingAnchor),
             row.trailingAnchor.constraint(equalTo: trailingAnchor),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -286,7 +293,8 @@ private final class ResultCell: NSTableCellView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// `number`: the row's ⌘-number shortcut, shown at the trailing edge.
-    func configure(_ model: ResultRow, number: Int?) {
+    func configure(_ model: ResultRow, number: Int?, compact: Bool) {
+        iconSide.constant = compact ? (style.iconSize * 0.75).rounded() : style.iconSize
         // App and file icons fill the box; symbols keep their natural size.
         icon.imageScaling = model.icon?.isTemplate == true ? .scaleNone : .scaleProportionallyUpOrDown
         shortcut.text = number.map { "⌘\($0)" } ?? ""
@@ -294,7 +302,7 @@ private final class ResultCell: NSTableCellView {
         icon.image = model.icon
         title.stringValue = model.title
         subtitle.stringValue = model.subtitle ?? ""
-        subtitle.isHidden = model.subtitle == nil
+        subtitle.isHidden = compact || model.subtitle == nil
         if model.accessories != shownAccessories { // reused cells keep their chips when unchanged
             shownAccessories = model.accessories
             accessories.setViews(model.accessories.map(makeAccessory), in: .trailing)

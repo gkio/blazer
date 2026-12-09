@@ -35,8 +35,6 @@ final class LauncherController: NSObject {
     private var outsideClicks: Any?
     /// The item whose arguments the search field shows.
     private var argumentsKey: String?
-    /// Icon of the command being run, for the token of the view it opens.
-    private var activatingIcon: NSImage?
     /// What the shown results answer.
     private var shownQuery: QueryIdentity?
 
@@ -132,10 +130,10 @@ final class LauncherController: NSObject {
         apply(scope.map { engine.queryScope(scope: $0.id, text: text) } ?? engine.query(text: text))
     }
 
-    private func enterScope(_ id: String, title: String, placeholder: String, layout: ScopeLayout) {
+    private func enterScope(_ id: String, placeholder: String, layout: ScopeLayout) {
         onWillShowContent?()
         scope = (id, placeholder, LauncherView.Layout(layout))
-        view.searchField.setScope(title: title, icon: activatingIcon)
+        view.searchField.setScoped(true)
         view.searchField.setPlaceholder(placeholder)
         setQuery("")
     }
@@ -143,7 +141,7 @@ final class LauncherController: NSObject {
     private func leaveScope() {
         guard scope != nil else { return }
         scope = nil
-        view.searchField.setScope(title: nil, icon: nil)
+        view.searchField.setScoped(false)
         view.searchField.setPlaceholder(nil)
         setQuery("")
     }
@@ -226,10 +224,7 @@ final class LauncherController: NSObject {
     /// Runs the selected item with its arguments, or focuses the first
     /// required argument that is still empty.
     private func activateSelection() {
-        guard let index = view.results.selectedIndex, let item = results.item(at: index),
-              !view.searchField.focusMissingArgument() else { return }
-        activatingIcon = results.icon(at: index)
-        defer { activatingIcon = nil }
+        guard let item = selectedItem, !view.searchField.focusMissingArgument() else { return }
         activate(key: item.key, actionId: nil, arguments: view.searchField.argumentValues)
     }
 
@@ -257,9 +252,9 @@ final class LauncherController: NSObject {
                 setQuery(text)
             case let .recordHotkey(key):
                 startRecording(for: key)
-            case let .enterScope(id, title, placeholder, layout):
+            case let .enterScope(id, _, placeholder, layout):
                 if !window.isVisible { show() }
-                enterScope(id, title: title, placeholder: placeholder, layout: layout)
+                enterScope(id, placeholder: placeholder, layout: layout)
             case let .arrangeWindow(action):
                 windows.arrange(action)
             case let .confirm(key, actionId, itemTitle, actionTitle):

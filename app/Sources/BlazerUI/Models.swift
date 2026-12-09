@@ -55,6 +55,9 @@ public struct LauncherStyle {
         self.answerFont = answerFont
     }
 
+    /// Rows beside a preview: one line, smaller icon (as in Raycast).
+    var compactRowHeight: CGFloat { (rowHeight * 0.72).rounded() }
+
     /// An answer row: room for the expression and the large figure.
     var answerRowHeight: CGFloat { rowHeight * 2.5 }
 
@@ -136,18 +139,23 @@ public protocol ResultCollection: AnyObject {
 
 /// What the preview beside a list shows for the selected row.
 public struct PreviewContent {
-    public var image: NSImage?
-    public var title: String
-    public var subtitle: String?
-    public var text: String?
-    /// Label · value pairs ("Kind" · "PDF document").
+    public enum Media {
+        /// A picture (a copied image): fills the pane's width.
+        case picture(NSImage)
+        /// The item's icon, with its title under it.
+        case icon(NSImage)
+        /// The item's text (a copied text, a snippet's body).
+        case text(String)
+    }
+
+    public var media: Media?
+    public var title: String?
+    /// Label · value rows under "Information" ("Source" · "Ghostty").
     public var details: [(String, String)]
 
-    public init(image: NSImage?, title: String, subtitle: String?, text: String?, details: [(String, String)]) {
-        self.image = image
+    public init(media: Media?, title: String?, details: [(String, String)]) {
+        self.media = media
         self.title = title
-        self.subtitle = subtitle
-        self.text = text
         self.details = details
     }
 }

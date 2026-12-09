@@ -67,15 +67,21 @@ final class EngineResults: ResultListSource {
     func hasSubtitle(at index: Int) -> Bool { true }
 
     /// What the preview beside a plugin view shows for a row.
+    /// The preview beside a view's list: a copied image as a picture,
+    /// anything else as its icon; then source, type, size and dimensions.
     func preview(at index: Int) -> PreviewContent? {
         guard let item = item(at: index) else { return nil }
-        return PreviewContent(
-            image: icons.image(for: item.icon),
-            title: item.title,
-            subtitle: item.kind,
-            text: item.subtitle,
-            details: []
-        )
+        let image = icons.image(for: item.icon)
+        let isPicture: Bool = if case .image = item.icon { true } else { false }
+        var details: [(String, String)] = []
+        if let source = item.subtitle { details.append((String(localized: "Source"), source)) }
+        if !item.kind.isEmpty { details.append((String(localized: "Type"), item.kind)) }
+        if isPicture, let pixels = image?.representations.first, pixels.pixelsWide > 0 {
+            details.append((String(localized: "Dimensions"), "\(pixels.pixelsWide)×\(pixels.pixelsHigh)"))
+        }
+        for case let .text(size) in item.accessories { details.append((String(localized: "Size"), size)) }
+        let media: PreviewContent.Media? = image.map { isPicture ? .picture($0) : .icon($0) }
+        return PreviewContent(media: media, title: isPicture ? nil : item.title, details: details)
     }
 
     private func accessory(_ accessory: Accessory) -> RowAccessory {

@@ -7,8 +7,8 @@ import AppKit
 /// When the selected row takes arguments, its icon and one pill per argument
 /// follow the query, which then hugs its text. ⇥ / ⇧⇥ move between the
 /// query and the pills, ↩ submits, esc returns to the query, ⌫ in an empty
-/// pill steps back. Inside a view the symbol becomes a ‹ back button,
-/// followed by a token naming the view (as Spotlight's scope tokens).
+/// pill steps back. Inside a view the symbol becomes a ‹ back button and the
+/// placeholder names the view.
 public final class SearchField: NSStackView {
     /// The query field; the container is its delegate.
     public let field = NSTextField()
@@ -20,7 +20,6 @@ public final class SearchField: NSStackView {
     private let placeholder: String
     private let searchSymbol: String
     private let leading = NSButton()
-    private let token: ScopeToken
     private var isScoped = false
     private let font: NSFont
     private let iconSize: CGFloat
@@ -33,7 +32,6 @@ public final class SearchField: NSStackView {
         placeholder = style.placeholder
         searchSymbol = style.searchSymbol
         font = style.searchFont
-        token = ScopeToken(font: style.searchFont)
         iconSize = style.iconSize
         super.init(frame: .zero)
 
@@ -45,7 +43,7 @@ public final class SearchField: NSStackView {
         leading.target = self
         leading.action = #selector(backClicked)
         leading.setContentHuggingPriority(.required, for: .horizontal)
-        setScope(title: nil, icon: nil)
+        setScoped(false)
 
         field.isBordered = false
         field.drawsBackground = false
@@ -73,7 +71,7 @@ public final class SearchField: NSStackView {
         // instead of pulling it in to fit the text.
         setHuggingPriority(.defaultLow, for: .horizontal)
         edgeInsets = NSEdgeInsets(top: 0, left: style.paddingX, bottom: 0, right: style.paddingX)
-        for view in [leading, token, field, argumentIcon, spacer] { addArrangedSubview(view) }
+        for view in [leading, field, argumentIcon, spacer] { addArrangedSubview(view) }
         setPlaceholder(nil)
     }
 
@@ -88,14 +86,10 @@ public final class SearchField: NSStackView {
         }
     }
 
-    /// Inside a view (`title` set) the leading symbol is a ‹ back button and a
-    /// token shows the view's icon and name; at the root, the search symbol
-    /// (inert) and no token.
-    public func setScope(title: String?, icon: NSImage?) {
-        let scoped = title != nil
+    /// Inside a view the leading symbol is a ‹ back button; at the root, the
+    /// search symbol (inert).
+    public func setScoped(_ scoped: Bool) {
         isScoped = scoped
-        token.show(title: title ?? "", icon: icon)
-        token.isHidden = !scoped
         let name = scoped ? "chevron.backward" : searchSymbol
         leading.image = NSImage(systemSymbolName: name, accessibilityDescription: scoped ? String(localized: "Back") : nil)
         leading.toolTip = scoped ? String(localized: "Back") : nil
@@ -209,57 +203,3 @@ private extension NSControl {
     var currentEditorOrSelf: NSResponder { currentEditor() ?? self }
 }
 
-/// The current view's icon and name on a rounded system fill, like
-/// Spotlight's scope tokens ("iCloud Drive").
-private final class ScopeToken: NSView {
-    private let icon = NSImageView()
-    private let label = NSTextField(labelWithString: "")
-
-    init(font: NSFont) {
-        super.init(frame: .zero)
-        label.font = font
-        icon.imageScaling = .scaleProportionallyUpOrDown
-        let side = font.pointSize * 0.85
-        let stack = NSStackView(views: [icon, label])
-        stack.spacing = font.pointSize / 4
-        stack.edgeInsets = NSEdgeInsets(top: font.pointSize / 8, left: font.pointSize / 3, bottom: font.pointSize / 8, right: font.pointSize / 2)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            icon.widthAnchor.constraint(equalToConstant: side),
-            icon.heightAnchor.constraint(equalToConstant: side),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
-        setContentHuggingPriority(.required, for: .horizontal)
-        setContentCompressionResistancePriority(.required, for: .horizontal)
-        wantsLayer = true
-        setAccessibilityRole(.staticText)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    func show(title: String, icon image: NSImage?) {
-        label.stringValue = title
-        icon.image = image
-        icon.isHidden = image == nil
-        setAccessibilityLabel(title)
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.cornerRadius = bounds.height / 4
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        let resized = newSize.height != frame.height
-        super.setFrameSize(newSize)
-        if resized { needsDisplay = true }
-    }
-}

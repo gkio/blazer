@@ -34,7 +34,7 @@ public final class LauncherView: NSView {
     private let split = NSSplitView()
     /// Active only while the preview shows: a collapsed pane is 0 wide, and a
     /// required ratio would then squeeze the whole window.
-    private lazy var previewWidth = preview.widthAnchor.constraint(equalTo: split.widthAnchor, multiplier: 0.45)
+    private lazy var previewWidth = preview.widthAnchor.constraint(equalTo: split.widthAnchor, multiplier: 0.6)
 
     public init(style: LauncherStyle) {
         self.style = style
@@ -108,6 +108,7 @@ public final class LauncherView: NSView {
         split.isHidden = !isExpanded || layout == .grid
         grid.scrollView.isHidden = !isExpanded || layout != .grid
         let showsPreview = layout == .listWithPreview
+        list.isCompact = showsPreview
         if preview.isHidden == showsPreview {
             preview.isHidden = !showsPreview
             previewWidth.isActive = showsPreview
@@ -117,8 +118,11 @@ public final class LauncherView: NSView {
     public var isExpanded: Bool { !separator.isHidden }
 
     /// Height for the current rows, capped at `maxVisibleRows`.
+    /// The root list fits its rows; a view (grid, list with preview) keeps
+    /// the full height whatever it holds, so it never jumps while loading.
     public var preferredHeight: CGFloat {
         guard isExpanded else { return style.searchBarHeight }
+        guard layout == .list else { return style.searchBarHeight + CGFloat(style.maxVisibleRows) * style.rowHeight + style.paddingX }
         return style.searchBarHeight + results.contentHeight(limit: style.maxVisibleRows)
     }
 }

@@ -12,6 +12,7 @@ pub mod model;
 pub mod provider;
 pub mod providers;
 pub mod query;
+pub mod refresh;
 pub mod shortcut;
 pub mod watch;
 

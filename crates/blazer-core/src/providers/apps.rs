@@ -8,7 +8,6 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use serde::Deserialize;
@@ -17,6 +16,7 @@ use crate::config::AppsConfig;
 use crate::model::{Action, Effect, Icon, Item, Outcome};
 use crate::provider::{Host, Placement, Provider, ProviderError, ProviderInfo, Sink, Snapshot};
 use crate::query::{Haystack, Query, fold};
+use crate::refresh::{Freshness, Refresher};
 use crate::watch::{Watch, expand_home, watch};
 
 pub const ID: &str = "apps";
@@ -126,12 +126,13 @@ impl Snapshot for AppIndex {
 pub struct AppsProvider {
     info: ProviderInfo,
     index: Arc<ArcSwap<AppIndex>>,
+    refresher: Refresher,
     _watch: Option<Watch>,
 }
 
 impl AppsProvider {
     /// Index now, then keep the index fresh in the background.
-    pub fn new(settings: Settings, weight: f32, debounce: Duration, host: Arc<dyn Host>) -> Self {
+    pub fn new(settings: Settings, weight: f32, freshness: Freshness, host: Arc<dyn Host>) -> Self {
         let index = Arc::new(ArcSwap::from_pointee(scan(&settings)));
         let watched = settings.directories.clone();
         let refresh = {
@@ -141,9 +142,13 @@ impl AppsProvider {
                 host.invalidated();
             }
         };
-        let watch = watch(&watched, debounce, refresh)
-            .inspect_err(|e| log::warn!("applications will not refresh automatically: {e}"))
-            .ok();
+        let refresher = Refresher::new(freshness.max_age, refresh);
+        let watch = watch(&watched, freshness.debounce, {
+            let refresher = refresher.clone();
+            move || refresher.refresh_now()
+        })
+        .inspect_err(|e| log::warn!("applications will not refresh automatically: {e}"))
+        .ok();
         Self {
             info: ProviderInfo {
                 id: ID,
@@ -152,6 +157,7 @@ impl AppsProvider {
                 hotkey_action: Some(TOGGLE),
             },
             index,
+            refresher,
             _watch: watch,
         }
     }
@@ -172,6 +178,7 @@ impl Provider for AppsProvider {
     }
 
     fn snapshot(&self) -> Arc<dyn Snapshot> {
+        self.refresher.poke();
         self.index.load_full()
     }
 

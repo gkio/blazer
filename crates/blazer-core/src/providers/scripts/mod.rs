@@ -19,6 +19,7 @@ use crate::config::ScriptsConfig;
 use crate::model::{Action, Argument, Effect, Icon, Item, Outcome, ToastStyle};
 use crate::provider::{Host, Placement, Provider, ProviderError, ProviderInfo, Sink, Snapshot};
 use crate::query::{Haystack, Query};
+use crate::refresh::{Freshness, Refresher};
 use crate::watch::{Watch, expand_home, relative_to, watch};
 
 pub const ID: &str = "scripts";
@@ -136,11 +137,12 @@ pub struct ScriptsProvider {
     index: Arc<ArcSwap<ScriptIndex>>,
     settings: Arc<Settings>,
     host: Arc<dyn Host>,
+    refresher: Refresher,
     _watch: Option<Watch>,
 }
 
 impl ScriptsProvider {
-    pub fn new(settings: Settings, weight: f32, debounce: Duration, host: Arc<dyn Host>) -> Self {
+    pub fn new(settings: Settings, weight: f32, freshness: Freshness, host: Arc<dyn Host>) -> Self {
         let settings = Arc::new(settings);
         let index = Arc::new(ArcSwap::from_pointee(scan(&settings)));
         let refresh = {
@@ -151,9 +153,13 @@ impl ScriptsProvider {
                 host.invalidated();
             }
         };
-        let watch = watch(&settings.directories, debounce, refresh)
-            .inspect_err(|e| log::warn!("script commands will not refresh automatically: {e}"))
-            .ok();
+        let refresher = Refresher::new(freshness.max_age, refresh);
+        let watch = watch(&settings.directories, freshness.debounce, {
+            let refresher = refresher.clone();
+            move || refresher.refresh_now()
+        })
+        .inspect_err(|e| log::warn!("script commands will not refresh automatically: {e}"))
+        .ok();
         Self {
             info: ProviderInfo {
                 id: ID,
@@ -164,6 +170,7 @@ impl ScriptsProvider {
             index,
             settings,
             host,
+            refresher,
             _watch: watch,
         }
     }
@@ -229,6 +236,7 @@ impl Provider for ScriptsProvider {
     }
 
     fn snapshot(&self) -> Arc<dyn Snapshot> {
+        self.refresher.poke();
         self.index.load_full()
     }
 

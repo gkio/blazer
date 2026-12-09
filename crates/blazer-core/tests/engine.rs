@@ -26,6 +26,11 @@ impl Fixture {
     }
 
     fn with_apps(apps: &[&str]) -> Self {
+        Self::with_apps_config(apps, "")
+    }
+
+    /// `apps_config`: extra keys for the `[providers.apps]` table.
+    fn with_apps_config(apps: &[&str], apps_config: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let apps_dir = root.path().join("Applications");
         for name in apps {
@@ -40,7 +45,7 @@ impl Fixture {
             "echo hello from blazer",
         );
         let config = format!(
-            "[providers.apps]\ndirectories = [{apps:?}]\nextra = []\n\
+            "[providers.apps]\ndirectories = [{apps:?}]\nextra = []\n{apps_config}\
              [providers.scripts]\ndirectories = [{scripts:?}]\n\
              [ranking]\nfrecency_write_delay_ms = 10\n",
             apps = apps_dir.display().to_string(),
@@ -433,4 +438,19 @@ fn script_refuses_to_run_without_a_required_argument() {
         }]
     );
     assert!(refused && !appears(&marker, Duration::from_millis(300)));
+}
+
+#[test]
+fn stale_index_is_rescanned_when_file_events_are_missed() {
+    // The watcher waits an hour, so only the staleness rescan can find Zed.
+    let f = Fixture::with_apps_config(
+        &["Arc"],
+        "watch_debounce_ms = 3600000\nrescan_after_seconds = 0\n",
+    );
+    make_bundle(&f.root.path().join("Applications"), "Zed");
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while !f.titles("zed").contains(&"Zed".to_owned()) {
+        assert!(std::time::Instant::now() < deadline, "Zed never appeared");
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

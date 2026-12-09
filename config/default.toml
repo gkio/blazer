@@ -81,6 +81,9 @@ exclude = []
 ignored_id_segments = ["app", "mac", "macos", "osx", "desktop", "client", "helper"]
 # Rescan this long after the last change in the directories.
 watch_debounce_ms = 500
+# Rescan in the background on a query once the index is this old, in case
+# file-system events were missed (e.g. across sleep).
+rescan_after_seconds = 300
 
 [providers.calculator]
 weight = 1.0
@@ -107,6 +110,7 @@ timeout_seconds = 60
 # Output beyond this is dropped from the front; modes show first/last lines.
 max_output_bytes = 65536
 watch_debounce_ms = 500
+rescan_after_seconds = 300
 
 # Hotkeys bound to items: item key = shortcut. Written by the app when you
 # assign one with ⌘K → Assign Hotkey.

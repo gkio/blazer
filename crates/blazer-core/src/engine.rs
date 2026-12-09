@@ -19,6 +19,7 @@ use crate::model::{Accessory, Action, Effect, Outcome, ResultSet, Section, Toast
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::{apps, calculator, scripts};
 use crate::query::{Matcher, Query};
+use crate::refresh::Freshness;
 use crate::shortcut::Shortcut;
 
 const ASSIGN_HOTKEY: &str = "assign-hotkey";
@@ -126,13 +127,19 @@ impl Engine {
             Box::new(apps::AppsProvider::new(
                 apps::Settings::from_config(&p.apps, keyword_weight),
                 p.apps.weight,
-                Duration::from_millis(p.apps.watch_debounce_ms),
+                Freshness {
+                    debounce: Duration::from_millis(p.apps.watch_debounce_ms),
+                    max_age: Duration::from_secs(p.apps.rescan_after_seconds),
+                },
                 Arc::clone(&host),
             )),
             Box::new(scripts::ScriptsProvider::new(
                 scripts::Settings::from_config(&p.scripts, keyword_weight),
                 p.scripts.weight,
-                Duration::from_millis(p.scripts.watch_debounce_ms),
+                Freshness {
+                    debounce: Duration::from_millis(p.scripts.watch_debounce_ms),
+                    max_age: Duration::from_secs(p.scripts.rescan_after_seconds),
+                },
                 host,
             )),
         ];

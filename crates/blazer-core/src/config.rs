@@ -142,6 +142,7 @@ pub struct AppsConfig {
     pub exclude: Vec<String>,
     pub ignored_id_segments: Vec<String>,
     pub watch_debounce_ms: u64,
+    pub rescan_after_seconds: u64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -168,6 +169,7 @@ pub struct ScriptsConfig {
     pub timeout_seconds: u64,
     pub max_output_bytes: usize,
     pub watch_debounce_ms: u64,
+    pub rescan_after_seconds: u64,
 }
 
 /// The Hyper Key with its key names resolved.

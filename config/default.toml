@@ -31,12 +31,12 @@ max_visible_rows = 8
 search_bar_height = 56
 search_padding_x = 18
 search_icon_symbol = "magnifyingglass"
-search_text_style = "title1"
+search_text_style = "largeTitle"
 placeholder = "Search"
-row_height = 44
-subtitle_row_height = 52
+row_height = 56
+subtitle_row_height = 56
 row_icon_size = 32
-title_text_style = "title3"
+title_text_style = "title2"
 subtitle_text_style = "body"
 accessory_text_style = "callout"
 selected_symbol = ""
@@ -151,6 +151,125 @@ section_title = "Commands"
 # Root items that open a scoped provider (Clipboard History, Emoji...).
 weight = 1.0
 kind = "Command"
+
+# Window management: tile, resize and move the focused window.
+[providers.windows]
+weight = 1.0
+section_title = "Window Management"
+kind = "Window"
+# SF Symbol for actions without one in [providers.windows.icons].
+icon = "macwindow"
+# Share of the screen the first left half / top half takes (right and bottom
+# take the rest).
+horizontal_split = 0.5
+vertical_split = 0.5
+# Points between windows and around the screen edge.
+gap = 0
+# No gap at the top edge (e.g. under a notch-less menu bar).
+skip_top_gap = false
+gaps_on_maximize = true
+almost_maximize_width = 0.9
+almost_maximize_height = 0.9
+# "Center Prominently" lifts the window by this share of the free space.
+prominent_lift = 0.25
+# Points "Larger" and "Smaller" add or remove on each axis.
+size_step = 30
+# "Smaller" stops at this share of the screen.
+min_size_fraction = 0.25
+# Edges this close to a screen edge stay on it when resizing.
+edge_stick = 5
+# Edges this close to a screen edge count as touching it when a window moves
+# to another display.
+display_edge_tolerance = 4
+# Pressing the same action again:
+#   resize            cycle sizes on halves/corners, positions on thirds/fourths
+#   none              do nothing
+#   across-displays   a repeated left/right half moves to the adjacent display
+#   across-and-resize like across-displays, cycling sizes at the outermost one
+#   cycle-displays    any repeated action moves to the next display
+#   switch-sides      a repeated half moves to the opposite side
+repeat = "resize"
+# Sizes a repeated half or corner cycles through, starting from 1/2.
+cycle_sizes = ["1/2", "2/3", "1/3"]
+# Display order for next/previous display: "rows" (top row first, each row
+# left to right), "left-edge" or "center".
+screen_order = "rows"
+# Windows whose last arrangement is remembered (for cycling and restore).
+remembered_windows = 512
+# Action ids to leave out of search.
+hidden = []
+# Your own areas, as fractions of the usable screen from its top-left corner.
+# Each becomes an item ("layout-1", "layout-2"...) that can take a hotkey:
+#   [[providers.windows.layouts]]
+#   name = "Editor"
+#   x = 0.0
+#   y = 0.0
+#   width = 0.7
+#   height = 1.0
+layouts = []
+
+[providers.windows.titles]
+left-half = "Left Half"
+right-half = "Right Half"
+top-half = "Top Half"
+bottom-half = "Bottom Half"
+center-half = "Center Half"
+top-left = "Top Left Quarter"
+top-right = "Top Right Quarter"
+bottom-left = "Bottom Left Quarter"
+bottom-right = "Bottom Right Quarter"
+first-third = "First Third"
+center-third = "Center Third"
+last-third = "Last Third"
+first-two-thirds = "First Two Thirds"
+center-two-thirds = "Center Two Thirds"
+last-two-thirds = "Last Two Thirds"
+first-fourth = "First Fourth"
+second-fourth = "Second Fourth"
+third-fourth = "Third Fourth"
+last-fourth = "Last Fourth"
+first-three-fourths = "First Three Fourths"
+center-three-fourths = "Center Three Fourths"
+last-three-fourths = "Last Three Fourths"
+maximize = "Maximize"
+almost-maximize = "Almost Maximize"
+maximize-height = "Maximize Height"
+center = "Center"
+center-prominently = "Center Prominently"
+larger = "Make Larger"
+smaller = "Make Smaller"
+move-left = "Move Left"
+move-right = "Move Right"
+move-up = "Move Up"
+move-down = "Move Down"
+next-display = "Next Display"
+previous-display = "Previous Display"
+restore = "Restore"
+
+# Grid cells are numbered in reading order; {n} is the cell number.
+[providers.windows.grid_titles]
+sixth = "Sixth {n}"
+ninth = "Ninth {n}"
+eighth = "Eighth {n}"
+twelfth = "Twelfth {n}"
+sixteenth = "Sixteenth {n}"
+
+[providers.windows.icons]
+left-half = "rectangle.lefthalf.inset.filled"
+right-half = "rectangle.righthalf.inset.filled"
+top-half = "rectangle.tophalf.inset.filled"
+bottom-half = "rectangle.bottomhalf.inset.filled"
+top-left = "rectangle.inset.topleft.filled"
+top-right = "rectangle.inset.topright.filled"
+bottom-left = "rectangle.inset.bottomleft.filled"
+bottom-right = "rectangle.inset.bottomright.filled"
+first-third = "rectangle.leftthird.inset.filled"
+last-third = "rectangle.rightthird.inset.filled"
+maximize = "arrow.up.left.and.arrow.down.right"
+center = "rectangle.center.inset.filled"
+next-display = "rectangle.portrait.and.arrow.right"
+previous-display = "rectangle.portrait.and.arrow.forward"
+restore = "arrow.uturn.backward"
 
 # Hotkeys bound to items: item key = shortcut. Written by the app when you
 # assign one with ⌘K → Assign Hotkey.

@@ -192,6 +192,12 @@ pub enum Effect {
         item_title: String,
         action_title: String,
     },
+    /// Arrange the focused window with window action `action` (an id such
+    /// as `left-half`): the shell reads the window and screens, then calls
+    /// the engine's `arrange_window`.
+    ArrangeWindow {
+        action: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

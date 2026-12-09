@@ -268,14 +268,19 @@ fn root_results_start_with_a_single_top_hit() {
 #[test]
 fn remaining_results_are_grouped_by_provider_in_order_of_their_best_hit() {
     let f = grouped();
-    // "a": an app is the top hit; the other apps (prefix matches) outrank
-    // the script ("Say Hello", mid-word) and the command ("Search Emoji &
-    // Symbols", mid-word), so Applications comes first.
+    // "a": an app is the top hit; the other apps (prefix matches) come
+    // next, then each provider in the order of its best remaining match.
     let sections = section_titles(&f, "a");
     let titles: Vec<&str> = sections.iter().map(|(t, _)| t.as_str()).collect();
     assert_eq!(
         titles,
-        ["Top Hit", "Applications", "Script Commands", "Commands"]
+        [
+            "Top Hit",
+            "Applications",
+            "Window Management",
+            "Script Commands",
+            "Commands"
+        ]
     );
 }
 

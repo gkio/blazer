@@ -12,9 +12,11 @@ mod convert;
 mod engine;
 mod results;
 mod types;
+mod windows;
 
 pub use engine::{Engine, EngineListener};
 pub use results::ResultSet;
 pub use types::*;
+pub use windows::{WindowContext, WindowRect, WindowScreen, WindowTarget};
 
 uniffi::setup_scaffolding!();

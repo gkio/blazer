@@ -5,3 +5,4 @@ pub mod calculator;
 pub mod commands;
 pub mod glyphs;
 pub mod scripts;
+pub mod windows;

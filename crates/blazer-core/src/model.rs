@@ -140,6 +140,14 @@ pub enum Effect {
         title: String,
         message: Option<String>,
     },
+    /// Ask the user before running `action_id` on `key`; the shell calls
+    /// `activate(key, action_id)` only if they agree.
+    Confirm {
+        key: String,
+        action_id: String,
+        item_title: String,
+        action_title: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

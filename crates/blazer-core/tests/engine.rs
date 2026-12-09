@@ -5,7 +5,7 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use blazer_core::model::{Accessory, Effect, Outcome};
+use blazer_core::model::{Accessory, Effect, Outcome, ToastStyle};
 use blazer_core::{Engine, EngineError, Listener};
 
 struct Fixture {
@@ -62,6 +62,19 @@ impl Fixture {
             .collect()
     }
 
+    /// Key of `title` once the background watcher has indexed it.
+    fn indexed_key(&self, title: &str) -> String {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        while !self.titles(title).iter().any(|t| t == title) {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{title} never indexed"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.key_of(title)
+    }
+
     fn key_of(&self, title: &str) -> String {
         self.engine.query(title).sections[0]
             .items
@@ -89,9 +102,14 @@ fn make_bundle(dir: &Path, name: &str) {
 }
 
 fn write_script(path: &Path, title: &str, mode: &str, body: &str) {
+    write_script_with(path, title, mode, "", body);
+}
+
+/// A Raycast script command; `metadata` holds extra `# @raycast.*` lines.
+fn write_script_with(path: &Path, title: &str, mode: &str, metadata: &str, body: &str) {
     use std::os::unix::fs::PermissionsExt;
     let source = format!(
-        "#!/bin/sh\n# @raycast.schemaVersion 1\n# @raycast.title {title}\n# @raycast.mode {mode}\n{body}\n"
+        "#!/bin/sh\n# @raycast.schemaVersion 1\n# @raycast.title {title}\n# @raycast.mode {mode}\n{metadata}{body}\n"
     );
     std::fs::write(path, source).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -318,4 +336,84 @@ fn new_apps_appear_without_a_restart() {
     make_bundle(&f.root.path().join("Applications"), "Zed");
     rx.recv_timeout(Duration::from_secs(10)).unwrap();
     assert_eq!(f.titles("zed"), ["Zed"]);
+}
+
+/// Waits up to `limit` for `path` to exist.
+fn appears(path: &Path, limit: Duration) -> bool {
+    let deadline = std::time::Instant::now() + limit;
+    while std::time::Instant::now() < deadline {
+        if path.exists() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    false
+}
+
+#[test]
+fn script_needing_confirmation_asks_instead_of_running() {
+    let f = Fixture::new();
+    let marker = f.root.path().join("ran");
+    write_script_with(
+        &f.root.path().join("scripts/danger.sh"),
+        "Empty Trash",
+        "silent",
+        "# @raycast.needsConfirmation true\n",
+        &format!("touch {}", marker.display()),
+    );
+    let key = f.indexed_key("Empty Trash");
+    let outcome = f.engine.activate(&key, "run", &[]).unwrap();
+    let asked = matches!(
+        outcome.effects.as_slice(),
+        [Effect::Confirm { key: k, .. }] if *k == key
+    );
+    assert!(asked && !appears(&marker, Duration::from_millis(300)));
+}
+
+#[test]
+fn confirmed_script_runs() {
+    let f = Fixture::new();
+    let marker = f.root.path().join("ran");
+    write_script_with(
+        &f.root.path().join("scripts/danger.sh"),
+        "Empty Trash",
+        "silent",
+        "# @raycast.needsConfirmation true\n",
+        &format!("touch {}", marker.display()),
+    );
+    let key = f.indexed_key("Empty Trash");
+    let Effect::Confirm { action_id, .. } = f
+        .engine
+        .activate(&key, "run", &[])
+        .unwrap()
+        .effects
+        .remove(0)
+    else {
+        panic!("expected a confirmation");
+    };
+    f.engine.activate(&key, &action_id, &[]).unwrap();
+    assert!(appears(&marker, Duration::from_secs(10)));
+}
+
+#[test]
+fn script_refuses_to_run_without_a_required_argument() {
+    let f = Fixture::new();
+    let marker = f.root.path().join("ran");
+    write_script_with(
+        &f.root.path().join("scripts/greet.sh"),
+        "Greet Someone",
+        "silent",
+        "# @raycast.argument1 { \"type\": \"text\", \"placeholder\": \"Name\" }\n",
+        &format!("touch {}", marker.display()),
+    );
+    let key = f.indexed_key("Greet Someone");
+    let outcome = f.engine.activate(&key, "run", &[]).unwrap();
+    let refused = matches!(
+        outcome.effects.as_slice(),
+        [Effect::Toast {
+            style: ToastStyle::Failure,
+            ..
+        }]
+    );
+    assert!(refused && !appears(&marker, Duration::from_millis(300)));
 }

@@ -26,7 +26,7 @@ final class EffectPerformer {
             hud.show(text)
         case let .toast(_, title, message):
             hud.show([title, message].compactMap(\.self).joined(separator: " — "))
-        case .setQuery, .recordHotkey:
+        case .setQuery, .recordHotkey, .confirm:
             assertionFailure("launcher effects are handled by LauncherController")
         }
     }

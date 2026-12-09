@@ -197,6 +197,8 @@ final class LauncherController: NSObject {
                 setQuery(text)
             case let .recordHotkey(key):
                 startRecording(for: key)
+            case let .confirm(key, actionId, itemTitle, actionTitle):
+                confirm(key: key, actionId: actionId, itemTitle: itemTitle, actionTitle: actionTitle)
             default:
                 performer.perform(effect)
             }
@@ -204,6 +206,17 @@ final class LauncherController: NSObject {
     }
 
     /// The item's actions as a native menu at the selected row (⌘K).
+    /// Asks before running an action the provider marked as needing consent.
+    private func confirm(key: String, actionId: String, itemTitle: String, actionTitle: String) {
+        let alert = NSAlert()
+        alert.messageText = String(localized: "\(actionTitle) “\(itemTitle)”?")
+        alert.addButton(withTitle: actionTitle)
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        activate(key: key, actionId: actionId)
+    }
+
     private func showActions() {
         guard let item = list.selectedItem, let content = panel.contentView,
               let row = list.selectedRowRect(in: content) else { return }

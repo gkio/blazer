@@ -152,6 +152,15 @@ pub enum Effect {
         title: String,
         message: Option<String>,
     },
+    /// Ask before running `action_id` on `key`; on approval the shell calls
+    /// `Engine::activate(key, action_id)`. Carries data, not copy: the shell
+    /// writes the (localised) question.
+    Confirm {
+        key: String,
+        action_id: String,
+        item_title: String,
+        action_title: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, uniffi::Enum)]

@@ -24,6 +24,9 @@ use crate::watch::{Watch, expand_home, relative_to, watch};
 pub const ID: &str = "scripts";
 
 const RUN: &str = "run";
+/// Runs a `needsConfirmation` script after the user agreed. Not listed in the
+/// actions: it is only reachable through the `Confirm` effect `RUN` returns.
+const RUN_CONFIRMED: &str = "run-confirmed";
 const REVEAL: &str = "reveal";
 const RUN_TITLE: &str = "Run Script";
 
@@ -245,9 +248,20 @@ impl Provider for ScriptsProvider {
     ) -> Result<Outcome, ProviderError> {
         let key = format!("{ID}:{id}");
         let index = self.index.load();
-        let script = index.get(&key).ok_or(ProviderError::UnknownItem(key))?;
+        let script = index
+            .get(&key)
+            .ok_or_else(|| ProviderError::UnknownItem(key.clone()))?;
         match action {
-            RUN => self.start(script, arguments),
+            RUN if script.command.needs_confirmation => Ok(Outcome {
+                effects: vec![Effect::Confirm {
+                    key,
+                    action_id: RUN_CONFIRMED.to_owned(),
+                    item_title: script.command.title.clone(),
+                    action_title: RUN_TITLE.to_owned(),
+                }],
+                dismiss: false,
+            }),
+            RUN | RUN_CONFIRMED => self.start(script, arguments),
             REVEAL => Ok(Outcome::dismiss(vec![Effect::Reveal {
                 path: script.path.display().to_string(),
             }])),

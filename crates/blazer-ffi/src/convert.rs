@@ -224,6 +224,17 @@ impl From<core::Effect> for Effect {
                 title,
                 message,
             },
+            core::Effect::Confirm {
+                key,
+                action_id,
+                item_title,
+                action_title,
+            } => Self::Confirm {
+                key,
+                action_id,
+                item_title,
+                action_title,
+            },
         }
     }
 }

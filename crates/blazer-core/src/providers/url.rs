@@ -63,15 +63,15 @@ impl Rules {
         if text.is_empty() || text.contains(char::is_whitespace) {
             return None;
         }
-        if let Some((scheme, rest)) = text.split_once(':') {
-            if is_scheme(scheme) {
-                let opaque = self
-                    .opaque_schemes
-                    .iter()
-                    .any(|s| s.eq_ignore_ascii_case(scheme));
-                if (rest.starts_with("//") && rest.len() > 2) || (opaque && !rest.is_empty()) {
-                    return Some(text.to_owned());
-                }
+        if let Some((scheme, rest)) = text.split_once(':')
+            && is_scheme(scheme)
+        {
+            let opaque = self
+                .opaque_schemes
+                .iter()
+                .any(|s| s.eq_ignore_ascii_case(scheme));
+            if (rest.starts_with("//") && rest.len() > 2) || (opaque && !rest.is_empty()) {
+                return Some(text.to_owned());
             }
         }
         // Host and port come before any path, query or fragment.

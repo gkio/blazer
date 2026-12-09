@@ -48,6 +48,8 @@ pub enum Placement {
     /// Shown in its own section above the results, in this order.
     Pinned(u8),
     Ranked,
+    /// Offered only when nothing else matched (web search with the query).
+    Fallback,
 }
 
 /// A consistent view of a provider's data for one query.

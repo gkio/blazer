@@ -299,20 +299,35 @@ section_title = "Quicklinks"
 kind = "Quicklink"
 icon = "link"
 argument_label = "Argument"
+# Links offered when nothing matches, in order, with the query as argument.
+fallbacks = ["Search Google"]
 
 # Each link is a root item. `link` is a URL, deep link or path; placeholders
 # such as {argument name="query"}, {clipboard} or {date} are filled in when it
 # opens (values are URL-encoded for URLs and deep links, as typed for paths).
-# Optional: open_with = "<bundle id or app path>", icon = "<SF Symbol>".
+# Optional: open_with = "<bundle id or app path>", icon = "<SF Symbol>",
+# alias = "gh" (type "gh serde" to run the link with "serde").
 [[providers.quicklinks.links]]
 name = "Search Google"
 link = "https://www.google.com/search?q={argument name=\"query\"}"
 icon = "magnifyingglass"
+alias = "g"
 
 [[providers.quicklinks.links]]
 name = "Search GitHub"
 link = "https://github.com/search?q={argument name=\"query\"}"
 icon = "chevron.left.forwardslash.chevron.right"
+alias = "gh"
+
+[providers.url]
+# A query that is a URL ("github.com", "localhost:3000", "https://...")
+# gets an "Open URL" result above everything else.
+section_title = "URL"
+kind = "URL"
+icon = "safari"
+default_scheme = "https"
+local_scheme = "http"
+opaque_schemes = ["mailto", "tel", "sms", "facetime", "maps"]
 
 [providers.commands]
 section_title = "Commands"

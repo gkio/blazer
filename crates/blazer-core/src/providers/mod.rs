@@ -8,4 +8,5 @@ pub mod glyphs;
 pub mod quicklinks;
 pub mod scripts;
 pub mod snippets;
+pub mod url;
 pub mod windows;

@@ -857,10 +857,11 @@ fn clipboard_history_is_searchable_inside_its_scope() {
 fn clips_stay_out_of_root_search_but_the_command_is_there() {
     let f = Fixture::new();
     f.engine.capture_clipboard(copy(1, "zebra stripes"));
-    let root = (f.titles("zebra"), f.titles("clipboard history"));
+    let clip_in_root = f.titles("zebra").contains(&"zebra stripes".to_owned());
+    let command = f.titles("clipboard history");
     assert_eq!(
-        root,
-        (Vec::<String>::new(), vec!["Clipboard History".to_owned()])
+        (clip_in_root, command),
+        (false, vec!["Clipboard History".to_owned()])
     );
 }
 
@@ -953,8 +954,11 @@ fn clipboard_prefix_matches_rank_first() {
     );
 }
 
+/// A fixture whose quicklinks are exactly `links` (no fallbacks: the
+/// default ones name the default links, which `links` replaces).
 fn quicklinks(links: &str) -> Fixture {
     let f = Fixture::new();
+    append(&f.config_path(), "[providers.quicklinks]\nfallbacks = []\n");
     append(&f.config_path(), links);
     f.engine.reload().unwrap();
     f
@@ -1038,4 +1042,72 @@ fn quicklinks_open_in_the_chosen_app() {
             app: Some("com.apple.Safari".into())
         }]
     );
+}
+
+/// The first result of `query`, and what its primary action does.
+fn first_open(f: &Fixture, query: &str) -> Option<(String, Vec<Effect>)> {
+    let item = f
+        .engine
+        .query(query)
+        .materialised()
+        .into_iter()
+        .flat_map(|s| s.items)
+        .next()?;
+    let outcome = f.engine.activate(&item.key, "open", &[]).ok()?;
+    Some((item.title, outcome.effects))
+}
+
+fn opens(target: &str) -> Vec<Effect> {
+    vec![Effect::Open {
+        target: target.into(),
+        app: None,
+    }]
+}
+
+#[test]
+fn a_url_query_offers_to_open_it_first() {
+    let f = Fixture::new();
+    assert_eq!(
+        first_open(&f, "github.com"),
+        Some(("https://github.com".into(), opens("https://github.com")))
+    );
+}
+
+#[test]
+fn when_nothing_matches_the_fallback_searches_the_web() {
+    let f = Fixture::new();
+    assert_eq!(
+        first_open(&f, "qzxv wplk"),
+        Some((
+            "Search Google".into(),
+            opens("https://www.google.com/search?q=qzxv%20wplk")
+        ))
+    );
+}
+
+#[test]
+fn fallbacks_stay_hidden_while_something_matches() {
+    let titles = Fixture::new().titles("safari");
+    assert!(!titles.iter().any(|t| t == "Search Google"), "{titles:?}");
+}
+
+#[test]
+fn an_alias_followed_by_text_runs_the_quicklink_with_it() {
+    let f = Fixture::new();
+    assert_eq!(
+        first_open(&f, "gh serde"),
+        Some((
+            "Search GitHub".into(),
+            opens("https://github.com/search?q=serde")
+        ))
+    );
+}
+
+#[test]
+fn an_unknown_fallback_is_a_config_error() {
+    let err = blazer_core::config::Config::from_overlay(
+        Some("[providers.quicklinks]\nfallbacks = [\"Nope\"]\n"),
+        "test",
+    );
+    assert!(err.is_err());
 }

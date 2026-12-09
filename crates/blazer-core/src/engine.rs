@@ -27,7 +27,7 @@ use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, 
 use crate::providers::windows as windows_provider;
 use crate::providers::{
     apps, calculator, clipboard, commands, glyphs, quicklinks, scripts,
-    snippets as snippet_provider,
+    snippets as snippet_provider, url,
 };
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
@@ -146,12 +146,7 @@ fn build_providers(
             glyphs::Settings::from_config(&p.glyphs, keyword_weight),
         )),
         Box::new(windows_provider::WindowsProvider::new(&p.windows)),
-        Box::new(quicklinks::QuicklinksProvider::new(
-            &p.quicklinks,
-            config.placeholders.date_formats(),
-            Some(Arc::clone(clipboard) as Arc<dyn snippets::ClipboardHistory>),
-            Arc::clone(snippets),
-        )),
+        Box::new(url::UrlProvider::new(&p.url)),
         Box::new(snippet_provider::SnippetsProvider::new(
             &p.snippets,
             Arc::clone(snippets),
@@ -164,6 +159,14 @@ fn build_providers(
             Arc::clone(host),
         )));
     }
+    let (links, quickrun) = quicklinks::providers(
+        &p.quicklinks,
+        config.placeholders.date_formats(),
+        Some(Arc::clone(clipboard) as Arc<dyn snippets::ClipboardHistory>),
+        Arc::clone(snippets),
+    );
+    providers.push(Box::new(links));
+    providers.push(Box::new(quickrun));
     // Root commands for every scoped provider.
     let scopes = providers
         .iter()
@@ -448,6 +451,10 @@ impl Engine {
             } else {
                 snapshot.search(&query, &mut sink);
             }
+        }
+        // Fallbacks are for queries nothing else answers.
+        if hits.iter().any(|h| h.placement != Placement::Fallback) {
+            hits.retain(|h| h.placement != Placement::Fallback);
         }
         let limit = if scope.is_some() {
             catalog.config.search.scope_max_results
@@ -766,6 +773,7 @@ fn sort_key(hit: &Hit) -> u128 {
     let placement: u128 = match hit.placement {
         Placement::Pinned(order) => u128::from(order),
         Placement::Ranked => 1 << 8,
+        Placement::Fallback => 1 << 9,
     };
     let tier = u128::from(u8::MAX - hit.matched.tier as u8);
     // For non-negative floats the bit pattern orders like the value;

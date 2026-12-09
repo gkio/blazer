@@ -160,6 +160,7 @@ pub struct ProvidersConfig {
     pub snippets: SnippetsConfig,
     pub clipboard: ClipboardConfig,
     pub quicklinks: QuicklinksConfig,
+    pub url: UrlConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -305,6 +306,10 @@ pub struct QuicklinksConfig {
     pub icon: String,
     /// Label for unnamed `{argument}`s, followed by their position.
     pub argument_label: String,
+    /// Link names offered, in order, when nothing matches a query; the
+    /// query becomes their argument.
+    #[serde(default)]
+    pub fallbacks: Vec<String>,
     #[serde(default)]
     pub links: Vec<QuicklinkConfig>,
 }
@@ -318,6 +323,24 @@ pub struct QuicklinkConfig {
     /// Bundle id or path of the app to open it with.
     pub open_with: Option<String>,
     pub icon: Option<String>,
+    /// Typing the alias, a space and text runs the link with that text as
+    /// its argument ("gh serde").
+    pub alias: Option<String>,
+}
+
+/// "Open URL" for URL-shaped queries.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UrlConfig {
+    pub section_title: String,
+    pub kind: String,
+    pub icon: String,
+    /// Scheme added to a bare domain ("github.com").
+    pub default_scheme: String,
+    /// Scheme added to localhost and IP addresses.
+    pub local_scheme: String,
+    /// Schemes written without "//" ("mailto:me@example.com").
+    pub opaque_schemes: Vec<String>,
 }
 
 /// Root commands that open a provider's scope.
@@ -423,6 +446,17 @@ impl Config {
     }
 
     fn validate(&self) -> Result<(), ConfigError> {
+        let quicklinks = &self.providers.quicklinks;
+        if let Some(missing) = quicklinks
+            .fallbacks
+            .iter()
+            .find(|name| !quicklinks.links.iter().any(|l| &l.name == *name))
+        {
+            return Err(ConfigError::Key {
+                field: "providers.quicklinks.fallbacks",
+                name: missing.clone(),
+            });
+        }
         self.launcher_shortcut()?;
         self.hyper_key()?;
         self.hotkeys()?;

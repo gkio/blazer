@@ -7,3 +7,4 @@ build/
 app/Sources/BlazerFFI/BlazerFFI.h
 app/Sources/BlazerCore/BlazerCore.swift
 design/assets.js
+.claude/

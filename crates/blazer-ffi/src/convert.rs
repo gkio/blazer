@@ -96,8 +96,8 @@ pub fn settings(config: &Config) -> Result<Settings, EngineError> {
 use blazer_core::model as core;
 
 use crate::types::{
-    Accessory, Action, Argument, ArgumentKind, Choice, Effect, HotkeyBinding, Icon, Item, Outcome,
-    Representation, RepresentationData, ScopeLayout, ToastStyle,
+    Accessory, Action, Argument, ArgumentKind, Choice, Detail, DetailValue, Effect, HotkeyBinding,
+    Icon, Item, Outcome, Preview, Representation, RepresentationData, ScopeLayout, ToastStyle,
 };
 
 impl From<blazer_core::EngineError> for EngineError {
@@ -293,6 +293,35 @@ impl From<core::Representation> for Representation {
                     path: path.display().to_string(),
                 },
             },
+        }
+    }
+}
+
+impl From<core::Preview> for Preview {
+    fn from(p: core::Preview) -> Self {
+        Self {
+            text: p.text,
+            image_path: p.image,
+            details: p
+                .details
+                .into_iter()
+                .map(|d| Detail {
+                    label: d.label,
+                    value: d.value.into(),
+                })
+                .collect(),
+        }
+    }
+}
+
+impl From<core::DetailValue> for DetailValue {
+    fn from(v: core::DetailValue) -> Self {
+        match v {
+            core::DetailValue::Text(text) => Self::Text { text },
+            core::DetailValue::Number(value) => Self::Number { value },
+            core::DetailValue::Bytes(count) => Self::Bytes { count },
+            core::DetailValue::Date(unix_ms) => Self::Date { unix_ms },
+            core::DetailValue::App { name, bundle_id } => Self::App { name, bundle_id },
         }
     }
 }

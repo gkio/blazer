@@ -198,6 +198,39 @@ impl Outcome {
     }
 }
 
+/// The preview pane's content for one item.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Preview {
+    /// Full text, cut to the provider's limit.
+    pub text: Option<String>,
+    /// An image file to show.
+    pub image: Option<String>,
+    /// Information rows, in order.
+    pub details: Vec<Detail>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Detail {
+    pub label: String,
+    pub value: DetailValue,
+}
+
+/// A detail's value, typed so the shell formats it for the user's locale.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DetailValue {
+    Text(String),
+    Number(u64),
+    /// A size in bytes.
+    Bytes(u64),
+    /// Unix time in milliseconds.
+    Date(u64),
+    /// An app: its name, and bundle id for its icon when known.
+    App {
+        name: String,
+        bundle_id: Option<String>,
+    },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
     /// Open a path or URL; with `app` (bundle id or path), in that app.

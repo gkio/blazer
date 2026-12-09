@@ -22,7 +22,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use crate::clipboard::{Capture, ClipboardStore, Offer};
 use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
-use crate::model::{Action, Effect, Outcome, ToastStyle};
+use crate::model::{Action, Effect, Outcome, Preview, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::windows as windows_provider;
 use crate::providers::{
@@ -499,6 +499,13 @@ impl Engine {
     }
 
     /// Actions for `key`, primary first; empty if the item is unknown.
+    /// What the preview pane shows for `key`; `None`: show the row itself.
+    pub fn preview(&self, key: &str) -> Option<Preview> {
+        let catalog = self.catalog.load();
+        let (provider, id) = catalog.route(key)?;
+        provider.preview(id)
+    }
+
     pub fn actions(&self, key: &str) -> Vec<Action> {
         let catalog = self.catalog.load();
         let Some((provider, id)) = catalog.route(key) else {

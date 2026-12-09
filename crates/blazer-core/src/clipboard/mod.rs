@@ -14,7 +14,7 @@ mod store;
 
 pub use persist::PersistError;
 pub use rules::PatternError;
-pub use store::{ClipIndex, ClipboardStore, Entry, ID, StoreError};
+pub use store::{ClipDetails, ClipIndex, ClipboardStore, Entry, ID, StoreError};
 
 /// What the pasteboard offers: the type names on each item.
 #[derive(Debug, Clone, PartialEq, Eq)]

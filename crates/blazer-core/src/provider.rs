@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crate::model::{Action, Icon, Item, Outcome, ScopeLayout};
+use crate::model::{Action, Icon, Item, Outcome, Preview, ScopeLayout};
 use crate::query::{Haystack, Match, Matcher, Query};
 
 /// Static facts about a provider.
@@ -91,6 +91,11 @@ pub trait Provider: Send + Sync {
         action: &str,
         arguments: &[String],
     ) -> Result<Outcome, ProviderError>;
+
+    /// What the preview pane shows for item `id`; `None` shows the row.
+    fn preview(&self, _id: &str) -> Option<Preview> {
+        None
+    }
 }
 
 /// Callbacks from providers to the engine; safe to call from any thread.

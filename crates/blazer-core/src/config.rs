@@ -216,6 +216,8 @@ pub struct SnippetsConfig {
     pub weight: f32,
     pub section_title: String,
     pub kind: String,
+    /// Label of the keyword row in the preview pane; empty hides it.
+    pub keyword_label: String,
     pub title: String,
     pub placeholder: String,
     pub icon: String,
@@ -296,6 +298,23 @@ pub struct ClipboardConfig {
     pub pinned_label: String,
     pub text_icon: String,
     pub link_icon: String,
+    pub preview: ClipboardPreviewConfig,
+}
+
+/// The clipboard preview pane: text limit and information-row labels (an
+/// empty label hides its row).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClipboardPreviewConfig {
+    pub max_chars: usize,
+    pub source: String,
+    pub kind: String,
+    pub characters: String,
+    pub words: String,
+    pub dimensions: String,
+    pub size: String,
+    pub copies: String,
+    pub last_copied: String,
 }
 
 /// Quicklinks: named URL, deep-link or path templates.

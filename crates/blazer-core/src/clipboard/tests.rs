@@ -436,3 +436,33 @@ fn history_text_reads_long_text_from_its_file() {
     store.capture(text(1, &long), 1_001);
     assert_eq!(store.text(0), Some(long));
 }
+
+fn first_id(store: &ClipboardStore) -> u64 {
+    store.index().entries[0].id
+}
+
+#[test]
+fn details_count_the_text_and_record_each_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    store.capture(text(1, "héllo brave\nworld"), 2_000);
+    store.capture(text(2, "héllo brave\nworld"), 3_000);
+    let d = store.details(first_id(&store), 100).unwrap();
+    assert_eq!(
+        (d.counts, d.copies, d.last_copied, d.source_app.as_deref()),
+        (Some((17, 3)), 2, 3_000, Some("com.example.editor"))
+    );
+}
+
+#[test]
+fn details_count_long_text_in_full_but_return_it_cut() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let long = "word ".repeat(2_000);
+    store.capture(text(1, &long), 2_000);
+    let d = store.details(first_id(&store), 10).unwrap();
+    assert_eq!(
+        (d.counts, d.text.map(|t| t.chars().count())),
+        (Some((10_000, 2_000)), Some(10))
+    );
+}

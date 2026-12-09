@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use crate::config::SnippetsConfig;
-use crate::model::{Action, Effect, Icon, Item, Outcome};
+use crate::model::{Action, Detail, DetailValue, Effect, Icon, Item, Outcome, Preview};
 use crate::provider::{Placement, Provider, ProviderError, ProviderInfo, Scope, Sink, Snapshot};
 use crate::query::Query;
 use crate::snippets::library::Library;
@@ -66,6 +66,7 @@ pub struct SnippetsProvider {
     store: Arc<Snippets>,
     kind: String,
     icon: String,
+    keyword_label: String,
 }
 
 impl SnippetsProvider {
@@ -88,6 +89,7 @@ impl SnippetsProvider {
             store,
             kind: config.kind.clone(),
             icon: config.icon.clone(),
+            keyword_label: config.keyword_label.clone(),
         }
     }
 }
@@ -113,6 +115,24 @@ impl Provider for SnippetsProvider {
             Action::new(COPY, "Copy Snippet", "doc.on.doc"),
             Action::new(REVEAL, "Show in Finder", "folder"),
         ])
+    }
+
+    fn preview(&self, id: &str) -> Option<Preview> {
+        let library = self.store.library();
+        let (_, snippet) = library.get(&format!("{ID}:{id}"))?;
+        let keyword = snippet
+            .keyword
+            .clone()
+            .filter(|_| !self.keyword_label.is_empty())
+            .map(|keyword| Detail {
+                label: self.keyword_label.clone(),
+                value: DetailValue::Text(keyword),
+            });
+        Some(Preview {
+            text: Some(snippet.text.clone()),
+            image: None,
+            details: keyword.into_iter().collect(),
+        })
     }
 
     fn activate(

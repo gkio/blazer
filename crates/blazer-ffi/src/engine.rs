@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::convert;
 use crate::results::ResultSet;
-use crate::types::{Action, EngineError, HotkeyBinding, Outcome, Settings, Shortcut};
+use crate::types::{Action, EngineError, HotkeyBinding, Outcome, Preview, Settings, Shortcut};
 
 /// Callbacks from the engine to the shell. Called on a background thread.
 #[uniffi::export(with_foreign)]
@@ -80,6 +80,13 @@ impl Engine {
     /// empty `text` lists everything in the provider's order.
     pub fn query_scope(&self, scope: String, text: String) -> Arc<ResultSet> {
         Arc::new(self.0.query_scope(&scope, &text).into())
+    }
+
+    /// What the preview pane shows for `key`; `None`: show the row itself.
+    /// Reads the item's data (a long clip's file), so call it off the main
+    /// thread for large text.
+    pub fn preview(&self, key: String) -> Option<Preview> {
+        self.0.preview(&key).map(Into::into)
     }
 
     /// Actions for an item, primary first.

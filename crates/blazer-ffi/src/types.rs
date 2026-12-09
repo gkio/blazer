@@ -311,3 +311,44 @@ pub enum EngineError {
     #[error("{message}")]
     Failed { message: String },
 }
+
+/// The preview pane's content for one item.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Preview {
+    /// Full text, cut to the provider's limit.
+    pub text: Option<String>,
+    /// An image file to show.
+    pub image_path: Option<String>,
+    /// Information rows, in order.
+    pub details: Vec<Detail>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Detail {
+    pub label: String,
+    pub value: DetailValue,
+}
+
+/// A detail's value; format numbers, sizes and dates for the user's locale.
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum DetailValue {
+    Text {
+        text: String,
+    },
+    Number {
+        value: u64,
+    },
+    /// A size in bytes (`ByteCountFormatter`).
+    Bytes {
+        count: u64,
+    },
+    /// Unix time in milliseconds.
+    Date {
+        unix_ms: u64,
+    },
+    /// An app: its name, and bundle id for its icon when known.
+    App {
+        name: String,
+        bundle_id: Option<String>,
+    },
+}

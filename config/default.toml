@@ -159,6 +159,8 @@ symbol_kind = "Symbol"
 weight = 1.0
 section_title = "Snippets"
 kind = "Snippet"
+# Label of the keyword row in the preview pane (empty hides it).
+keyword_label = "Keyword"
 # The "Search Snippets" command: paste or copy a snippet by name.
 title = "Search Snippets"
 placeholder = "Search snippets..."
@@ -300,6 +302,19 @@ files_label = "Files"
 pinned_label = "Pinned"
 text_icon = "doc.text"
 link_icon = "link"
+
+# The preview pane: text is shown up to max_chars; the rest are the labels of
+# its information rows (an empty label hides the row).
+[providers.clipboard.preview]
+max_chars = 20000
+source = "Source"
+kind = "Content Type"
+characters = "Characters"
+words = "Words"
+dimensions = "Dimensions"
+size = "Size"
+copies = "Times Copied"
+last_copied = "Last Copied"
 
 [providers.quicklinks]
 weight = 1.0

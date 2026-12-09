@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::clipboard::{ClipIndex, ClipboardStore, ID, Kind};
-use crate::config::{ClipboardConfig, ClipboardSearch};
-use crate::model::{Accessory, Action, Effect, Icon, Item, Outcome};
+use crate::config::{ClipboardConfig, ClipboardPreviewConfig, ClipboardSearch};
+use crate::model::{Accessory, Action, Detail, DetailValue, Effect, Icon, Item, Outcome, Preview};
 use crate::provider::{
     Host, Placement, Provider, ProviderError, ProviderInfo, Scope, Sink, Snapshot,
 };
@@ -37,6 +37,7 @@ struct Look {
     pinned: String,
     text_icon: String,
     link_icon: String,
+    preview: ClipboardPreviewConfig,
 }
 
 impl Look {
@@ -160,6 +161,7 @@ impl ClipboardProvider {
                 pinned: config.pinned_label.clone(),
                 text_icon: config.text_icon.clone(),
                 link_icon: config.link_icon.clone(),
+                preview: config.preview.clone(),
             }),
             host,
         }
@@ -206,6 +208,51 @@ impl Provider for ClipboardProvider {
         actions.push(Action::new(DELETE, "Delete", "trash"));
         actions.push(Action::new(CLEAR, CLEAR_TITLE, "trash.slash"));
         Some(actions)
+    }
+
+    fn preview(&self, id: &str) -> Option<Preview> {
+        let look = &self.look;
+        let labels = &look.preview;
+        let clip = self.store.details(id.parse().ok()?, labels.max_chars)?;
+        let source = clip
+            .source_name
+            .clone()
+            .or_else(|| clip.source_app.clone())
+            .map(|name| DetailValue::App {
+                name,
+                bundle_id: clip.source_app.clone(),
+            });
+        let (characters, words) = clip.counts.unzip();
+        let size = matches!(clip.kind, Kind::Image | Kind::Files).then_some(clip.bytes);
+        let rows = [
+            (&labels.source, source),
+            (
+                &labels.kind,
+                Some(DetailValue::Text(look.label(clip.kind).to_owned())),
+            ),
+            (&labels.characters, characters.map(DetailValue::Number)),
+            (&labels.words, words.map(DetailValue::Number)),
+            (&labels.size, size.map(DetailValue::Bytes)),
+            (&labels.copies, Some(DetailValue::Number(clip.copies))),
+            (
+                &labels.last_copied,
+                Some(DetailValue::Date(clip.last_copied)),
+            ),
+        ];
+        Some(Preview {
+            text: clip.text,
+            image: clip.image.map(|path| path.display().to_string()),
+            details: rows
+                .into_iter()
+                .filter(|(label, _)| !label.is_empty())
+                .filter_map(|(label, value)| {
+                    Some(Detail {
+                        label: label.clone(),
+                        value: value?,
+                    })
+                })
+                .collect(),
+        })
     }
 
     fn activate(&self, id: &str, action: &str, _: &[String]) -> Result<Outcome, ProviderError> {

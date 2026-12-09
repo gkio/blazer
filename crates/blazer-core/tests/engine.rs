@@ -1281,3 +1281,41 @@ fn quit_asks_the_shell_to_quit() {
     let outcome = f.engine.activate("system:quit", "run", &[]).unwrap();
     assert_eq!(outcome.effects, vec![blazer_core::model::Effect::Quit]);
 }
+
+#[test]
+fn unknown_items_have_no_preview() {
+    let f = Fixture::new();
+    assert_eq!(f.engine.preview("clipboard:999999"), None);
+}
+
+#[test]
+fn a_text_clip_previews_its_text_and_information_rows() {
+    use blazer_core::model::{Detail, DetailValue};
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "two words"));
+    let key = f.engine.query_scope("clipboard", "").materialised()[0].items[0]
+        .key
+        .clone();
+    let preview = f.engine.preview(&key).unwrap();
+    let rows: Vec<(String, DetailValue)> = preview
+        .details
+        .into_iter()
+        .filter(|d: &Detail| !matches!(d.value, DetailValue::Date(_) | DetailValue::App { .. }))
+        .map(|d| (d.label, d.value))
+        .collect();
+    assert_eq!(
+        (preview.text.as_deref(), rows),
+        (
+            Some("two words"),
+            vec![
+                (
+                    "Content Type".to_owned(),
+                    DetailValue::Text("Text".to_owned())
+                ),
+                ("Characters".to_owned(), DetailValue::Number(9)),
+                ("Words".to_owned(), DetailValue::Number(2)),
+                ("Times Copied".to_owned(), DetailValue::Number(1)),
+            ]
+        )
+    );
+}

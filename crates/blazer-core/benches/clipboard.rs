@@ -124,3 +124,16 @@ fn search_1000(bencher: divan::Bencher, text: &str) {
     let engine = &ENGINE.1;
     bencher.bench(|| engine.query_scope("clipboard", divan::black_box(text)));
 }
+
+/// The preview pane for the selected clip: a sentence, and 1 MB of text
+/// (read from its file and counted in full).
+#[divan::bench(args = [64, 1_000_000])]
+fn preview(bencher: divan::Bencher, bytes: usize) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = ClipboardStore::open(Some(dir.path()), &config(), 0).expect("store opens");
+    let text = "lorem ipsum ".repeat(bytes / 12 + 1);
+    store.capture(copy("public.utf8-plain-text", text.into_bytes()), 1);
+    store.flush();
+    let id = store.index().entries[0].id;
+    bencher.bench(|| store.details(divan::black_box(id), 20_000));
+}

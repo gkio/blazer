@@ -13,6 +13,7 @@ use crate::config::ClipboardConfig;
 use crate::model::{Representation, RepresentationData};
 use crate::query::Haystack;
 use crate::text::percent_decode;
+use unicode_segmentation::UnicodeSegmentation as _;
 
 use super::persist::{self, Blobs, Op, Pending, PersistError, Row, Writer};
 use super::rules::{PatternError, Rules};
@@ -46,6 +47,23 @@ pub struct Entry {
     pub pinned: bool,
     pub has_plain_text: bool,
     pub fields: [(Haystack, f32); 1],
+}
+
+/// A clip's full record, for the preview pane.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ClipDetails {
+    pub kind: Kind,
+    /// Text, or the files' paths one per line.
+    pub text: Option<String>,
+    pub image: Option<PathBuf>,
+    /// Characters and words of a text clip.
+    pub counts: Option<(u64, u64)>,
+    pub source_app: Option<String>,
+    pub source_name: Option<String>,
+    pub copies: u64,
+    /// Unix milliseconds.
+    pub last_copied: u64,
+    pub bytes: u64,
 }
 
 /// Every clip in display order: pinned first (oldest pin first), then the
@@ -400,6 +418,60 @@ impl ClipboardStore {
         Some(content)
     }
 
+    /// What the preview pane shows for clip `id`: the whole text (counted in
+    /// full, returned cut to `max_chars`) or the image, and the clip's record.
+    pub fn details(&self, id: u64, max_chars: usize) -> Option<ClipDetails> {
+        let settings = self.settings.load();
+        let (row, entry) = {
+            let state = self.lock();
+            let clip = state.clips.get(&id)?;
+            (clip.row.clone(), Arc::clone(&clip.entry))
+        };
+        let text = match entry.kind {
+            Kind::Text | Kind::Link => row
+                .reps
+                .iter()
+                .find(|r| r.uti == settings.plain_text)
+                .and_then(|r| self.rep_text(r, usize::MAX)),
+            Kind::Files => Some(
+                row.reps
+                    .iter()
+                    .filter(|r| r.uti == settings.file_url)
+                    .filter_map(|r| match &r.data {
+                        RepData::Text(url) => file_path(url),
+                        RepData::Blob(_) => None,
+                    })
+                    .map(|path| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            Kind::Image => None,
+        };
+        let counts = text
+            .as_deref()
+            .filter(|_| matches!(entry.kind, Kind::Text | Kind::Link))
+            .map(|text| {
+                let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+                (
+                    count(text.chars().count()),
+                    count(text.unicode_words().count()),
+                )
+            });
+        Some(ClipDetails {
+            kind: entry.kind,
+            text: text.map(|text| truncate(&text, max_chars)),
+            image: (entry.kind == Kind::Image)
+                .then(|| entry.preview.clone())
+                .flatten(),
+            counts,
+            source_app: row.source_app,
+            source_name: row.source_name,
+            copies: row.copies,
+            last_copied: row.last_copied,
+            bytes: row.bytes,
+        })
+    }
+
     /// Mark clip `id` as just used: it moves to the top.
     pub fn touch(&self, id: u64, now: u64) -> bool {
         let mut state = self.lock();
@@ -659,7 +731,7 @@ impl ClipboardStore {
 
     /// The first `max_chars` of a representation's text.
     fn rep_text(&self, rep: &Rep, max_chars: usize) -> Option<String> {
-        let max_bytes = max_chars * 4;
+        let max_bytes = max_chars.saturating_mul(4);
         match &rep.data {
             RepData::Text(text) => Some(truncate(text, max_chars)),
             RepData::Blob(blob) => {

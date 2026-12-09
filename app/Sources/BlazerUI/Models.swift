@@ -150,13 +150,26 @@ public struct PreviewContent {
 
     public var media: Media?
     public var title: String?
-    /// Label · value rows under "Information" ("Source" · "Ghostty").
-    public var details: [(String, String)]
+    /// Rows under "Information" ("Source" · Ghostty).
+    public var details: [PreviewDetail]
 
-    public init(media: Media?, title: String?, details: [(String, String)]) {
+    public init(media: Media?, title: String?, details: [PreviewDetail]) {
         self.media = media
         self.title = title
         self.details = details
+    }
+}
+
+/// One "Information" row: label · optional icon · value.
+public struct PreviewDetail {
+    public var label: String
+    public var value: String
+    public var icon: NSImage?
+
+    public init(label: String, value: String, icon: NSImage? = nil) {
+        self.label = label
+        self.value = value
+        self.icon = icon
     }
 }
 

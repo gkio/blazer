@@ -22,7 +22,13 @@ final class EffectPerformer {
             Pasteboard.write(content)
         case let .paste(content):
             Pasteboard.write(content)
-            Keystroke.paste()
+            guard AXIsProcessTrusted() else {
+                // Synthesised ⌘V needs Accessibility: say so instead of failing silently.
+                AccessibilityPermission.request()
+                hud.show(String(localized: "Copied — allow Accessibility to paste"))
+                return
+            }
+            Keystroke.paste(into: NSWorkspace.shared.frontmostApplication)
         case let .hud(text):
             hud.show(text)
         case let .toast(_, title, message):
@@ -117,15 +123,22 @@ enum Pasteboard {
     }
 }
 
-/// Synthesised keystrokes into the frontmost app (needs Accessibility).
+/// Synthesised keystrokes (needs Accessibility).
 private enum Keystroke {
-    static func paste() {
+    /// ⌘V delivered to `app` directly: the launcher never activates Blazer,
+    /// so that is the app the user came from, and posting to its process
+    /// doesn't wait for keyboard focus to move back from the closing panel.
+    static func paste(into app: NSRunningApplication?) {
         let source = CGEventSource(stateID: .combinedSessionState)
         let vKey = CGKeyCode(9) // kVK_ANSI_V: ⌘V is position-based on every layout.
         for down in [true, false] {
             let event = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: down)
             event?.flags = .maskCommand
-            event?.post(tap: .cgAnnotatedSessionEventTap)
+            if let pid = app?.processIdentifier, app != .current {
+                event?.postToPid(pid)
+            } else {
+                event?.post(tap: .cgAnnotatedSessionEventTap)
+            }
         }
     }
 }

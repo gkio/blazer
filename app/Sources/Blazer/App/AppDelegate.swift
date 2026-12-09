@@ -70,14 +70,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             outcome: { [weak self] outcome in self?.launcher?.handle(outcome) },
             configChanged: { [weak self] in self?.applySettings() }
         ))
-        statusItem = StatusItemController(
-            configFile: paths.configFile,
-            onOpen: { [weak self] in self?.launcher?.show() },
-            onReload: { [weak self] in self?.reload() }
-        )
         try applySettings(from: engine)
         application(NSApp, open: pendingURLs)
         pendingURLs = []
+    }
+
+    /// The menu bar icon follows `show_menu_bar_icon`, live. Without it,
+    /// opening Blazer.app again shows the launcher (see below).
+    private func showMenuBarIcon(_ show: Bool) {
+        guard show != (statusItem != nil) else { return }
+        statusItem = show ? StatusItemController(
+            configFile: paths.configFile,
+            onOpen: { [weak self] in self?.launcher?.show() },
+            onReload: { [weak self] in self?.reload() }
+        ) : nil
+    }
+
+    /// Opening Blazer.app while it runs (Finder, Spotlight, `open`) shows the
+    /// launcher, so the app stays reachable without a menu bar icon.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        launcher?.show()
+        return false
     }
 
     private func applySettings() {
@@ -92,6 +105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Rebuilds the launcher, hotkeys and Hyper Key from the current settings.
     private func applySettings(from engine: Engine) throws {
         let settings = try engine.settings()
+        showMenuBarIcon(settings.behavior.showMenuBarIcon)
         launcher?.close()
         let launcher = LauncherController(
             engine: engine,

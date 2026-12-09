@@ -67,21 +67,36 @@ final class EngineResults: ResultListSource {
     func hasSubtitle(at index: Int) -> Bool { true }
 
     /// What the preview beside a plugin view shows for a row.
-    /// The preview beside a view's list: a copied image as a picture,
-    /// anything else as its icon; then source, type, size and dimensions.
+    /// The preview beside a view's list, Raycast-style: a copied image as a
+    /// picture, a text as its text, anything else as its icon; then source,
+    /// type, and size, dimensions or character and word counts.
     func preview(at index: Int) -> PreviewContent? {
         guard let item = item(at: index) else { return nil }
         let image = icons.image(for: item.icon)
         let isPicture: Bool = if case .image = item.icon { true } else { false }
-        var details: [(String, String)] = []
-        if let source = item.subtitle { details.append((String(localized: "Source"), source)) }
-        if !item.kind.isEmpty { details.append((String(localized: "Type"), item.kind)) }
-        if isPicture, let pixels = image?.representations.first, pixels.pixelsWide > 0 {
-            details.append((String(localized: "Dimensions"), "\(pixels.pixelsWide)×\(pixels.pixelsHigh)"))
+        // ponytail: the row's title stands in for the full text until the
+        // engine offers a preview of its own (full text, copy count, dates).
+        let isText = !isPicture && item.kind == "Text"
+        var details: [PreviewDetail] = []
+        if let source = item.subtitle {
+            details.append(PreviewDetail(label: String(localized: "Source"), value: source, icon: Self.appIcon(named: source)))
         }
-        for case let .text(size) in item.accessories { details.append((String(localized: "Size"), size)) }
-        let media: PreviewContent.Media? = image.map { isPicture ? .picture($0) : .icon($0) }
-        return PreviewContent(media: media, title: isPicture ? nil : item.title, details: details)
+        if !item.kind.isEmpty { details.append(PreviewDetail(label: String(localized: "Type"), value: item.kind)) }
+        if isPicture, let pixels = image?.representations.first, pixels.pixelsWide > 0 {
+            details.append(PreviewDetail(label: String(localized: "Dimensions"), value: "\(pixels.pixelsWide)×\(pixels.pixelsHigh)"))
+        }
+        if isText {
+            details.append(PreviewDetail(label: String(localized: "Characters"), value: "\(item.title.count)"))
+            details.append(PreviewDetail(label: String(localized: "Words"), value: "\(item.title.split(whereSeparator: \.isWhitespace).count)"))
+        }
+        for case let .text(size) in item.accessories { details.append(PreviewDetail(label: String(localized: "Size"), value: size)) }
+        let media: PreviewContent.Media? = isText ? .text(item.title) : image.map { isPicture ? .picture($0) : .icon($0) }
+        return PreviewContent(media: media, title: isPicture || isText ? nil : item.title, details: details)
+    }
+
+    /// The icon of the running app called `name` (the clip's source).
+    private static func appIcon(named name: String) -> NSImage? {
+        NSWorkspace.shared.runningApplications.first { $0.localizedName == name }?.icon
     }
 
     private func accessory(_ accessory: Accessory) -> RowAccessory {

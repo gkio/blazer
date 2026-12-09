@@ -1,15 +1,15 @@
 import AppKit
 
-/// The selected row in detail, beside the list in plugin views (Clipboard
-/// History, Snippets...): the content itself (a picture filling the pane,
-/// text, or the item's icon), then an "Information" section of
-/// label · value rows. Stock controls throughout.
+/// The selected row in detail, beside the list in views (Clipboard History,
+/// Snippets...). The content fills the top: a picture at the pane's width,
+/// text in a monospaced face, or the item's icon. "Information" rows sit at
+/// the bottom, as in Raycast. Stock controls throughout.
 public final class PreviewPane: NSView {
     private let picture = NSImageView()
     private let icon = NSImageView()
     private let title = NSTextField(labelWithString: "")
     private let text = NSTextField(wrappingLabelWithString: "")
-    private let informationTitle = NSTextField(labelWithString: String(localized: "Information"))
+    private let information = NSStackView()
     private let details = NSStackView()
     private let style: LauncherStyle
     private lazy var pictureHeight = picture.heightAnchor.constraint(equalToConstant: 0)
@@ -19,53 +19,60 @@ public final class PreviewPane: NSView {
     init(style: LauncherStyle) {
         self.style = style
         super.init(frame: .zero)
+        let padding = style.paddingX
+
         picture.imageScaling = .scaleProportionallyUpOrDown
+        picture.imageAlignment = .alignTop
         // A picture's natural size is its pixel size: it must yield to the
         // pane (and the window's fixed width), never push them.
         for axis in [NSLayoutConstraint.Orientation.horizontal, .vertical] {
             picture.setContentCompressionResistancePriority(.defaultLow, for: axis)
             picture.setContentHuggingPriority(.defaultLow, for: axis)
         }
-        picture.wantsLayer = true
-        picture.layer?.cornerRadius = style.cornerRadius / 3
-        picture.layer?.cornerCurve = .continuous
-        picture.layer?.masksToBounds = true
         icon.imageScaling = .scaleProportionallyUpOrDown
         title.font = style.titleFont
         title.alignment = .center
         title.lineBreakMode = .byTruncatingMiddle
-        text.font = style.subtitleFont
+        text.font = .monospacedSystemFont(ofSize: style.subtitleFont.pointSize, weight: .regular)
         text.isSelectable = true
-        text.maximumNumberOfLines = 12
-        informationTitle.font = style.subtitleFont
-        informationTitle.textColor = .secondaryLabelColor
+        text.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+
+        // Content, top-aligned.
+        let content = NSStackView(views: [picture, icon, title, text])
+        content.orientation = .vertical
+        content.alignment = .centerX
+        content.spacing = padding / 2
+
+        // Information, bottom-aligned.
+        let heading = NSTextField(labelWithString: String(localized: "Information"))
+        heading.font = style.subtitleFont
+        heading.textColor = .secondaryLabelColor
         details.orientation = .vertical
         details.spacing = 2
+        information.setViews([heading, details], in: .top)
+        information.orientation = .vertical
+        information.alignment = .leading
+        information.spacing = padding / 2
 
-        let padding = style.paddingX
-        let stack = NSStackView(views: [picture, icon, title, text, informationTitle, details])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = padding / 2
-        stack.setCustomSpacing(padding, after: text)
-        stack.setCustomSpacing(padding, after: picture)
-        stack.edgeInsets = NSEdgeInsets(top: padding, left: padding, bottom: padding, right: padding)
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(stack)
-        let inner = stack.widthAnchor
+        for view in [content, information] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor),
-            picture.widthAnchor.constraint(equalTo: inner, constant: -2 * padding),
+            content.topAnchor.constraint(equalTo: topAnchor, constant: padding),
+            content.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
+            content.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
+            content.bottomAnchor.constraint(lessThanOrEqualTo: information.topAnchor, constant: -padding),
+            information.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
+            information.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
+            information.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding),
+            details.widthAnchor.constraint(equalTo: information.widthAnchor),
+            picture.widthAnchor.constraint(equalTo: content.widthAnchor),
             pictureHeight,
+            text.widthAnchor.constraint(equalTo: content.widthAnchor),
+            title.widthAnchor.constraint(equalTo: content.widthAnchor),
             icon.widthAnchor.constraint(equalToConstant: style.iconSize * 2),
             icon.heightAnchor.constraint(equalToConstant: style.iconSize * 2),
-            icon.centerXAnchor.constraint(equalTo: stack.centerXAnchor),
-            title.widthAnchor.constraint(equalTo: inner, constant: -2 * padding),
-            text.widthAnchor.constraint(equalTo: inner, constant: -2 * padding),
-            details.widthAnchor.constraint(equalTo: inner, constant: -2 * padding),
         ])
     }
 
@@ -102,31 +109,41 @@ public final class PreviewPane: NSView {
         text.isHidden = body == nil
 
         details.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for (index, (label, value)) in (content?.details ?? []).enumerated() {
-            details.addArrangedSubview(DetailRow(label: label, value: value, striped: index.isMultiple(of: 2), style: style))
+        for (index, detail) in (content?.details ?? []).enumerated() {
+            details.addArrangedSubview(DetailRow(detail, striped: index.isMultiple(of: 2), style: style))
         }
-        informationTitle.isHidden = details.arrangedSubviews.isEmpty
-        details.isHidden = details.arrangedSubviews.isEmpty
+        information.isHidden = details.arrangedSubviews.isEmpty
     }
 }
 
-/// label ········ value, every other row on a quiet rounded fill.
+/// label ········ [icon] value, every other row on a quiet rounded fill.
 private final class DetailRow: NSView {
     private let striped: Bool
 
-    init(label: String, value: String, striped: Bool, style: LauncherStyle) {
+    init(_ detail: PreviewDetail, striped: Bool, style: LauncherStyle) {
         self.striped = striped
         super.init(frame: .zero)
-        let name = NSTextField(labelWithString: label)
+        let name = NSTextField(labelWithString: detail.label)
         name.font = style.subtitleFont
         name.textColor = .secondaryLabelColor
-        let content = NSTextField(labelWithString: value)
-        content.font = style.subtitleFont
-        content.alignment = .right
-        content.lineBreakMode = .byTruncatingMiddle
-        content.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let row = NSStackView(views: [name, NSView(), content])
-        row.edgeInsets = NSEdgeInsets(top: 6, left: style.paddingX / 2, bottom: 6, right: style.paddingX / 2)
+        let value = NSTextField(labelWithString: detail.value)
+        value.font = style.subtitleFont
+        value.alignment = .right
+        value.lineBreakMode = .byTruncatingMiddle
+        value.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        var views: [NSView] = [name, NSView()]
+        if let image = detail.icon {
+            let icon = NSImageView(image: image)
+            icon.imageScaling = .scaleProportionallyUpOrDown
+            let side = style.subtitleFont.pointSize * 1.4
+            icon.widthAnchor.constraint(equalToConstant: side).isActive = true
+            icon.heightAnchor.constraint(equalToConstant: side).isActive = true
+            views.append(icon)
+        }
+        views.append(value)
+        let row = NSStackView(views: views)
+        row.spacing = 6
+        row.edgeInsets = NSEdgeInsets(top: 7, left: style.paddingX / 2, bottom: 7, right: style.paddingX / 2)
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([
@@ -137,7 +154,7 @@ private final class DetailRow: NSView {
         ])
         wantsLayer = true
         setAccessibilityElement(true)
-        setAccessibilityLabel("\(label): \(value)")
+        setAccessibilityLabel("\(detail.label): \(detail.value)")
     }
 
     @available(*, unavailable)

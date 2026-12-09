@@ -24,6 +24,10 @@ final class StatusItemController: NSObject {
         item.menu = menu
     }
 
+    isolated deinit {
+        NSStatusBar.system.removeStatusItem(item)
+    }
+
     private func entry(_ title: String, _ action: Selector, key: String = "", target: AnyObject? = nil) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
         item.target = target ?? self

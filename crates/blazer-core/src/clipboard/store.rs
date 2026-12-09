@@ -42,6 +42,8 @@ pub struct Entry {
     pub kind: Kind,
     /// The image file of an image clip, or the first file of a files clip.
     pub preview: Option<PathBuf>,
+    /// Width and height of an image clip.
+    pub dimensions: Option<(u32, u32)>,
     pub source_name: Option<String>,
     pub bytes: u64,
     pub pinned: bool,
@@ -56,6 +58,7 @@ pub struct ClipDetails {
     /// Text, or the files' paths one per line.
     pub text: Option<String>,
     pub image: Option<PathBuf>,
+    pub dimensions: Option<(u32, u32)>,
     /// Characters and words of a text clip.
     pub counts: Option<(u64, u64)>,
     pub source_app: Option<String>,
@@ -463,6 +466,7 @@ impl ClipboardStore {
             image: (entry.kind == Kind::Image)
                 .then(|| entry.preview.clone())
                 .flatten(),
+            dimensions: entry.dimensions,
             counts,
             source_app: row.source_app,
             source_name: row.source_name,
@@ -679,12 +683,13 @@ impl ClipboardStore {
                 RepData::Blob(_) => None,
             })
             .collect();
-        let image = settings.image_types.iter().find_map(|uti| {
+        let image_blob = settings.image_types.iter().find_map(|uti| {
             row.reps.iter().find_map(|r| match &r.data {
-                RepData::Blob(blob) if &r.uti == uti => self.blobs.as_ref().map(|b| b.path(blob)),
+                RepData::Blob(blob) if &r.uti == uti => Some(blob),
                 _ => None,
             })
         });
+        let image = image_blob.and_then(|blob| self.blobs.as_ref().map(|b| b.path(blob)));
         let (kind, title, search, preview) = if let Some(first) = files.first() {
             let names: Vec<Cow<'_, str>> = files
                 .iter()
@@ -712,9 +717,13 @@ impl ClipboardStore {
         } else {
             (Kind::Text, String::new(), String::new(), None)
         };
+        let dimensions = image_blob
+            .filter(|_| kind == Kind::Image)
+            .and_then(|blob| self.image_size(blob));
         Entry {
             id: row.id,
             key: format!("{ID}:{}", row.id),
+            dimensions,
             title: truncate(&title, settings.title_max_chars),
             kind,
             preview,
@@ -727,6 +736,26 @@ impl ClipboardStore {
                 1.0,
             )],
         }
+    }
+
+    /// Width and height of an image blob, from its header (the bytes still
+    /// waiting for the writer, else the file).
+    fn image_size(&self, blob: &str) -> Option<(u32, u32)> {
+        let pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(blob)
+            .cloned();
+        let size = match pending {
+            Some(bytes) => imagesize::blob_size(&bytes),
+            None => imagesize::size(self.blobs.as_ref()?.path(blob)),
+        }
+        .ok()?;
+        Some((
+            u32::try_from(size.width).ok()?,
+            u32::try_from(size.height).ok()?,
+        ))
     }
 
     /// The first `max_chars` of a representation's text.

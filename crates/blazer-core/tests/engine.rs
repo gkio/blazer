@@ -509,8 +509,13 @@ fn new_apps_appear_without_a_restart() {
         .set_listener(Some(Arc::new(Invalidated(Mutex::new(tx)))));
     std::thread::sleep(Duration::from_millis(300));
     make_bundle(&f.root.path().join("Applications"), "Zed");
-    rx.recv_timeout(Duration::from_secs(10)).unwrap();
-    assert_eq!(f.titles("zed"), ["Zed"]);
+    // A rescan can run while the bundle is half written; wait for the one
+    // that sees it.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while f.titles("zed") != ["Zed"] {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        rx.recv_timeout(left).expect("Zed was never indexed");
+    }
 }
 
 /// Waits up to `limit` for `path` to exist.
@@ -1318,4 +1323,20 @@ fn a_text_clip_previews_its_text_and_information_rows() {
             ]
         )
     );
+}
+
+#[test]
+fn an_image_clip_is_titled_with_its_size() {
+    let f = Fixture::new();
+    let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    png.extend_from_slice(&1620u32.to_be_bytes());
+    png.extend_from_slice(&1100u32.to_be_bytes());
+    png.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    f.engine.capture_clipboard(blazer_core::clipboard::Capture {
+        change_count: 1,
+        source_app: None,
+        source_name: None,
+        items: vec![vec![blazer_core::clipboard::Data::bytes("public.png", png)]],
+    });
+    assert_eq!(clipboard_titles(&f.engine, ""), ["Image (1620×1100)"]);
 }

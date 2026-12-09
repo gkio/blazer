@@ -466,3 +466,34 @@ fn details_count_long_text_in_full_but_return_it_cut() {
         (Some((10_000, 2_000)), Some(10))
     );
 }
+
+/// The smallest PNG header that states a size: signature and IHDR.
+fn png(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bytes.extend_from_slice(&width.to_be_bytes());
+    bytes.extend_from_slice(&height.to_be_bytes());
+    bytes.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    bytes
+}
+
+#[test]
+fn a_new_image_knows_its_size_before_it_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    store.capture(capture(1, &[(PNG, &png(1620, 1100))]), 2_000);
+    assert_eq!(store.index().entries[0].dimensions, Some((1620, 1100)));
+}
+
+#[test]
+fn a_stored_image_knows_its_size_after_reopening() {
+    let dir = tempfile::tempdir().unwrap();
+    {
+        let store = open(dir.path());
+        store.capture(capture(1, &[(PNG, &png(32, 16))]), 2_000);
+        store.flush();
+    }
+    assert_eq!(
+        open(dir.path()).index().entries[0].dimensions,
+        Some((32, 16))
+    );
+}

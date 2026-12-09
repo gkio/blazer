@@ -38,6 +38,15 @@ struct Look {
     text_icon: String,
     link_icon: String,
     preview: ClipboardPreviewConfig,
+    image_title_format: String,
+}
+
+/// `format` with `{label}`, `{width}` and `{height}` filled in.
+fn dimensions(format: &str, label: &str, (width, height): (u32, u32)) -> String {
+    format
+        .replace("{label}", label)
+        .replace("{width}", &width.to_string())
+        .replace("{height}", &height.to_string())
 }
 
 impl Look {
@@ -111,10 +120,12 @@ impl Snapshot for View {
         }
         Some(Item {
             key: entry.key.clone(),
-            title: if entry.title.is_empty() {
-                look.label(entry.kind).to_owned()
-            } else {
-                entry.title.clone()
+            title: match (entry.title.is_empty(), entry.dimensions) {
+                (false, _) => entry.title.clone(),
+                (true, Some(size)) => {
+                    dimensions(&look.image_title_format, look.label(entry.kind), size)
+                }
+                (true, None) => look.label(entry.kind).to_owned(),
             },
             subtitle: entry.source_name.clone(),
             icon,
@@ -162,6 +173,7 @@ impl ClipboardProvider {
                 text_icon: config.text_icon.clone(),
                 link_icon: config.link_icon.clone(),
                 preview: config.preview.clone(),
+                image_title_format: config.image_title_format.clone(),
             }),
             host,
         }
@@ -232,6 +244,11 @@ impl Provider for ClipboardProvider {
             ),
             (&labels.characters, characters.map(DetailValue::Number)),
             (&labels.words, words.map(DetailValue::Number)),
+            (
+                &labels.dimensions,
+                clip.dimensions
+                    .map(|size| DetailValue::Text(dimensions(&labels.dimensions_format, "", size))),
+            ),
             (&labels.size, size.map(DetailValue::Bytes)),
             (&labels.copies, Some(DetailValue::Number(clip.copies))),
             (

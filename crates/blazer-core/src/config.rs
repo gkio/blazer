@@ -298,6 +298,8 @@ pub struct ClipboardConfig {
     pub pinned_label: String,
     pub text_icon: String,
     pub link_icon: String,
+    /// Title of an image clip: `{label}`, `{width}`, `{height}`.
+    pub image_title_format: String,
     pub preview: ClipboardPreviewConfig,
 }
 
@@ -312,6 +314,8 @@ pub struct ClipboardPreviewConfig {
     pub characters: String,
     pub words: String,
     pub dimensions: String,
+    /// The dimensions row's value: `{width}`, `{height}`.
+    pub dimensions_format: String,
     pub size: String,
     pub copies: String,
     pub last_copied: String,

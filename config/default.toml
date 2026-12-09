@@ -302,6 +302,8 @@ files_label = "Files"
 pinned_label = "Pinned"
 text_icon = "doc.text"
 link_icon = "link"
+# Title of an image clip; {label} is image_label.
+image_title_format = "{label} ({width}×{height})"
 
 # The preview pane: text is shown up to max_chars; the rest are the labels of
 # its information rows (an empty label hides the row).
@@ -312,6 +314,7 @@ kind = "Content Type"
 characters = "Characters"
 words = "Words"
 dimensions = "Dimensions"
+dimensions_format = "{width}×{height}"
 size = "Size"
 copies = "Times Copied"
 last_copied = "Last Copied"

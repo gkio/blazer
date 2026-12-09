@@ -5,7 +5,20 @@ import BlazerCore
 /// multi-representation image, so lookups are cheap and drawing picks the
 /// representation for the size actually shown.
 final class IconCache {
+    /// A remote icon arrived: visible rows can be redrawn.
+    var onRemoteIconLoaded: (() -> Void)?
+
     private let cache = NSCache<NSString, NSImage>()
+    /// Remote icons being fetched or that failed, so each is asked for once.
+    private var requested: Set<String> = []
+    /// Favicons keep in the system's URL cache on disk across launches.
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.requestCachePolicy = .returnCacheDataElseLoad
+        configuration.urlCache = URLCache(memoryCapacity: 2 << 20, diskCapacity: 20 << 20,
+                                          directory: URL.cachesDirectory.appending(path: "favicons"))
+        return URLSession(configuration: configuration)
+    }()
 
     init(capacity: Int = 512) {
         cache.countLimit = capacity
@@ -14,6 +27,7 @@ final class IconCache {
     func image(for icon: Icon) -> NSImage? {
         let key = icon.cacheKey as NSString
         if let hit = cache.object(forKey: key) { return hit }
+        if case let .url(url) = icon { return remote(url, key: key) }
         guard let image = load(icon) else { return nil }
         cache.setObject(image, forKey: key)
         return image
@@ -35,8 +49,32 @@ final class IconCache {
         case let .layout(x, y, width, height):
             Self.render(layout: CGRect(x: x, y: y, width: width, height: height))
         case .url:
-            nil // ponytail: remote icons not fetched yet; add an async loader when a plugin needs it.
+            nil // fetched asynchronously by `remote`
         }
+    }
+
+    /// A site's favicon, through Google's favicon service (any domain, one
+    /// request, a 64 px PNG). A globe stands in until it arrives.
+    private func remote(_ url: String, key: NSString) -> NSImage? {
+        let globe = NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
+        guard let domain = Self.domain(of: url), requested.insert(key as String).inserted else { return globe }
+        var service = URLComponents(string: "https://www.google.com/s2/favicons")!
+        service.queryItems = [URLQueryItem(name: "domain", value: domain), URLQueryItem(name: "sz", value: "64")]
+        Task { [weak self, session] in
+            guard let (data, _) = try? await session.data(from: service.url!), let image = NSImage(data: data) else { return }
+            self?.cache.setObject(image, forKey: key)
+            self?.onRemoteIconLoaded?()
+        }
+        return globe
+    }
+
+    /// The host of `url`; quicklink templates ("…?q={argument}") aren't
+    /// valid URLs, so their host is read between "://" and the next "/".
+    static func domain(of url: String) -> String? {
+        if let host = URLComponents(string: url)?.host, !host.isEmpty { return host }
+        guard let scheme = url.range(of: "://") else { return nil }
+        let host = url[scheme.upperBound...].prefix { !"/?:#".contains($0) }
+        return host.isEmpty ? nil : String(host)
     }
 
     /// The app's own resources (SwiftPM's resource bundle), looked up

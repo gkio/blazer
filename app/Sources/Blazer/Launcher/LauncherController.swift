@@ -51,6 +51,7 @@ final class LauncherController: NSObject {
         super.init()
 
         window.delegate = self
+        icons.onRemoteIconLoaded = { [weak self] in self?.view.results.redrawRows() }
         window.keyEquivalentHandler = { [weak self] in self?.handleKeyEquivalent($0) ?? false }
         view.searchField.field.delegate = self
         for results in [view.list, view.grid] as [ResultCollection] {

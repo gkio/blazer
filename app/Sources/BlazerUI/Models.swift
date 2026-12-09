@@ -135,6 +135,9 @@ public protocol ResultCollection: AnyObject {
     func contentHeight(limit: Int) -> CGFloat
     /// Frame of the selected row in `view`'s coordinates (anchors menus).
     func selectedRowRect(in view: NSView) -> NSRect?
+    /// Re-renders the visible rows from the source (an icon arrived),
+    /// keeping selection and scroll position.
+    func redrawRows()
 }
 
 /// What the preview beside a list shows for the selected row.

@@ -88,6 +88,12 @@ public final class ResultList: NSObject, ResultCollection {
         return last.maxY + table.rect(ofRow: 0).minY
     }
 
+    public func redrawRows() {
+        let visible = table.rows(in: table.visibleRect)
+        guard visible.length > 0 else { return }
+        table.reloadData(forRowIndexes: IndexSet(integersIn: visible.location..<NSMaxRange(visible)), columnIndexes: [0])
+    }
+
     /// Frame of the selected row in `view`'s coordinates (anchors menus).
     public func selectedRowRect(in view: NSView) -> NSRect? {
         guard table.selectedRow >= 0 else { return nil }

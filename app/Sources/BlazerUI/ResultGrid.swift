@@ -90,6 +90,10 @@ public final class ResultGrid: NSObject, ResultCollection {
         return CGFloat(rows) * side + CGFloat(max(rows - 1, 0)) * gap + 2 * inset
     }
 
+    public func redrawRows() {
+        collection.reloadItems(at: collection.indexPathsForVisibleItems())
+    }
+
     public func selectedRowRect(in view: NSView) -> NSRect? {
         guard let index = selectedIndex, let item = collection.item(at: IndexPath(item: index, section: 0)) else { return nil }
         return item.view.convert(item.view.bounds, to: view)

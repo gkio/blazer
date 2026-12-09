@@ -22,6 +22,8 @@ final class LauncherController: NSObject {
     private var generation: UInt64 = 0
     private var hiddenAt: ContinuousClock.Instant?
     private var recorder: HotkeyRecorder?
+    /// Set while the list shows one provider's items (Clipboard History...).
+    private var scope: (id: String, placeholder: String)?
 
     private var theme: Appearance { settings.appearance }
 
@@ -59,6 +61,7 @@ final class LauncherController: NSObject {
 
     func show() {
         if let hiddenAt, ContinuousClock.now - hiddenAt > .seconds(Int(settings.behavior.resetAfterSeconds)) {
+            leaveScope()
             setQuery("")
         } else {
             refresh()
@@ -90,7 +93,21 @@ final class LauncherController: NSObject {
 
     /// Re-runs the current query (index changed, hotkey assigned, ...).
     func refresh() {
-        apply(engine.query(text: searchBar.field.stringValue))
+        let text = searchBar.field.stringValue
+        apply(scope.map { engine.queryScope(scope: $0.id, text: text) } ?? engine.query(text: text))
+    }
+
+    private func enterScope(_ id: String, placeholder: String) {
+        scope = (id, placeholder)
+        searchBar.setPlaceholder(placeholder)
+        setQuery("")
+    }
+
+    private func leaveScope() {
+        guard scope != nil else { return }
+        scope = nil
+        searchBar.setPlaceholder(nil)
+        setQuery("")
     }
 
     /// Top-anchored on the screen under the mouse.
@@ -108,7 +125,8 @@ final class LauncherController: NSObject {
     /// Compact mode shows only the search bar until there is something to
     /// list; then the window grows to fit the rows, up to `maxVisibleRows`.
     private var targetHeight: CGFloat {
-        let collapsed = list.isEmpty || (settings.behavior.compact && searchBar.field.stringValue.isEmpty)
+        let collapsed = list.isEmpty
+            || (settings.behavior.compact && scope == nil && searchBar.field.stringValue.isEmpty)
         guard !collapsed else { return theme.searchBarHeight }
         return theme.searchBarHeight + list.contentHeight(limit: Int(theme.maxVisibleRows))
     }
@@ -197,6 +215,9 @@ final class LauncherController: NSObject {
                 setQuery(text)
             case let .recordHotkey(key):
                 startRecording(for: key)
+            case let .enterScope(id, _, placeholder):
+                show()
+                enterScope(id, placeholder: placeholder)
             case let .confirm(key, actionId, itemTitle, actionTitle):
                 confirm(key: key, actionId: actionId, itemTitle: itemTitle, actionTitle: actionTitle)
             default:
@@ -324,6 +345,8 @@ extension LauncherController: NSTextFieldDelegate {
                 cancelRecording()
             } else if !searchBar.field.stringValue.isEmpty {
                 setQuery("")
+            } else if scope != nil {
+                leaveScope()
             } else {
                 hide()
             }

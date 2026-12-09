@@ -79,6 +79,15 @@ pub struct Match {
     pub length: u32,
 }
 
+impl Match {
+    /// Placeholder for browsed (unsearched) items; never compared.
+    pub const LISTED: Self = Self {
+        tier: Tier::Fuzzy,
+        score: 0.0,
+        length: 0,
+    };
+}
+
 /// A searchable text, prepared once at index time so a keystroke does no
 /// allocation or Unicode work per item.
 #[derive(Debug, Clone)]

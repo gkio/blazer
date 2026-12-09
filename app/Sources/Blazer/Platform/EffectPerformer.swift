@@ -11,29 +11,40 @@ final class EffectPerformer {
 
     func perform(_ effect: Effect) {
         switch effect {
-        case let .open(target):
-            open(target)
+        case let .open(target, app):
+            open(target, with: app)
         case let .launchApp(path, toggle):
             launchApp(at: URL(filePath: path), toggle: toggle)
         case let .reveal(path):
             NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
-        case let .copy(text):
-            copy(text)
-        case let .paste(text):
-            copy(text)
+        case let .copy(content):
+            Pasteboard.write(content)
+        case let .paste(content):
+            Pasteboard.write(content)
             Keystroke.paste()
         case let .hud(text):
             hud.show(text)
         case let .toast(_, title, message):
             hud.show([title, message].compactMap(\.self).joined(separator: " — "))
-        case .setQuery, .recordHotkey, .confirm:
+        case .setQuery, .recordHotkey, .confirm, .enterScope:
             assertionFailure("launcher effects are handled by LauncherController")
         }
     }
 
-    private func open(_ target: String) {
+    /// Opens a URL or path; with `app` (bundle id or path), in that app.
+    private func open(_ target: String, with app: String?) {
         let url = URL(string: target).flatMap { $0.scheme == nil ? nil : $0 } ?? URL(filePath: target)
-        NSWorkspace.shared.open(url)
+        guard let app else {
+            NSWorkspace.shared.open(url)
+            return
+        }
+        let appURL = app.hasPrefix("/") ? URL(filePath: app) : NSWorkspace.shared.urlForApplication(withBundleIdentifier: app)
+        guard let appURL else {
+            log.error("no application \(app, privacy: .public)")
+            NSWorkspace.shared.open(url)
+            return
+        }
+        NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: NSWorkspace.OpenConfiguration())
     }
 
     /// Launches or focuses the app. With `toggle`, an app that is already
@@ -54,10 +65,38 @@ final class EffectPerformer {
         }
     }
 
-    private func copy(_ text: String) {
+}
+
+/// Writes engine content to the general pasteboard.
+enum Pasteboard {
+    /// Marks Blazer's own writes, so clipboard history can tell them apart.
+    static let marker = NSPasteboard.PasteboardType((Bundle.main.bundleIdentifier ?? "blazer") + ".source")
+
+    /// Every representation goes on one pasteboard item, except file URLs:
+    /// each file is its own item, which is how Finder and other apps read a
+    /// multi-file copy (and writing formatted text twice would paste twice).
+    static func write(_ content: [Representation]) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
+        let main = NSPasteboardItem()
+        var files: [NSPasteboardItem] = []
+        for representation in content {
+            let type = NSPasteboard.PasteboardType(representation.uti)
+            switch representation.data {
+            case let .text(text) where type == .fileURL:
+                let item = NSPasteboardItem()
+                item.setString(text, forType: .fileURL)
+                files.append(item)
+            case let .text(text):
+                main.setString(text, forType: type)
+            case let .file(path):
+                if let data = FileManager.default.contents(atPath: path) {
+                    main.setData(data, forType: type)
+                }
+            }
+        }
+        main.setString("", forType: marker)
+        pasteboard.writeObjects([main] + files)
     }
 }
 

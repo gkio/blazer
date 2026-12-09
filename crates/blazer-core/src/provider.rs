@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use crate::model::{Action, Item, Outcome};
+use crate::model::{Action, Icon, Item, Outcome};
 use crate::query::{Haystack, Match, Matcher, Query};
 
 /// Static facts about a provider.
@@ -22,6 +22,21 @@ pub struct ProviderInfo {
     pub ephemeral: bool,
     /// Action a global hotkey runs, if the provider's items can have one.
     pub hotkey_action: Option<&'static str>,
+    /// Set for providers whose items live behind a root command.
+    pub scope: Option<Scope>,
+}
+
+/// A provider shown on its own, like Raycast's "Clipboard History": a root
+/// command enters it, then queries list or search only its items.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Scope {
+    /// Title of the root command that enters the scope.
+    pub title: String,
+    /// Search field placeholder inside the scope.
+    pub placeholder: String,
+    pub icon: Icon,
+    /// Also search the items from the root search.
+    pub in_root: bool,
 }
 
 /// Where a hit is placed, before any score comparison.
@@ -37,6 +52,10 @@ pub trait Snapshot: Send + Sync {
     /// Push every match for `query` into `sink`. Hot path: no I/O, no
     /// allocation per candidate.
     fn search(&self, query: &Query, sink: &mut Sink<'_>);
+
+    /// Push every item, in the order to show them for an empty query inside
+    /// the provider's scope (most recent first, by category...).
+    fn browse(&self, _sink: &mut Sink<'_>) {}
 
     /// Stable key of a hit pushed with [`Sink::push`].
     fn key(&self, local: u32) -> &str;
@@ -113,6 +132,11 @@ impl Sink<'_> {
 
     pub fn push(&mut self, local: u32, matched: Match, placement: Placement) {
         self.add(HitSource::Lazy(local), matched, placement);
+    }
+
+    /// Push an item for [`Snapshot::browse`]: shown in push order, unranked.
+    pub fn list(&mut self, local: u32) {
+        self.add(HitSource::Lazy(local), Match::LISTED, Placement::Ranked);
     }
 
     pub fn push_item(&mut self, item: Item, matched: Match, placement: Placement) {

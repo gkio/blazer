@@ -92,6 +92,46 @@ pub struct Outcome {
     pub dismiss: bool,
 }
 
+/// One pasteboard representation of a piece of content (a UTI and its data).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Representation {
+    pub uti: String,
+    pub data: RepresentationData,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RepresentationData {
+    Text(String),
+    /// Raw bytes stored in a file (images, large blobs).
+    File(std::path::PathBuf),
+}
+
+/// The plain-text UTI every app understands.
+pub const PLAIN_TEXT_UTI: &str = "public.utf8-plain-text";
+
+impl Effect {
+    pub fn copy_text(text: impl Into<String>) -> Self {
+        Self::Copy {
+            content: vec![Representation::text(text)],
+        }
+    }
+
+    pub fn paste_text(text: impl Into<String>) -> Self {
+        Self::Paste {
+            content: vec![Representation::text(text)],
+        }
+    }
+}
+
+impl Representation {
+    pub fn text(text: impl Into<String>) -> Self {
+        Self {
+            uti: PLAIN_TEXT_UTI.to_owned(),
+            data: RepresentationData::Text(text.into()),
+        }
+    }
+}
+
 impl Outcome {
     pub fn dismiss(effects: Vec<Effect>) -> Self {
         Self {
@@ -110,8 +150,10 @@ impl Outcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Effect {
+    /// Open a path or URL; with `app` (bundle id or path), in that app.
     Open {
         target: String,
+        app: Option<String>,
     },
     LaunchApp {
         path: String,
@@ -120,11 +162,13 @@ pub enum Effect {
     Reveal {
         path: String,
     },
+    /// Put `content` on the pasteboard.
     Copy {
-        text: String,
+        content: Vec<Representation>,
     },
+    /// Put `content` on the pasteboard and paste it into the frontmost app.
     Paste {
-        text: String,
+        content: Vec<Representation>,
     },
     SetQuery {
         text: String,
@@ -139,6 +183,13 @@ pub enum Effect {
         style: ToastStyle,
         title: String,
         message: Option<String>,
+    },
+    /// Show only `scope`'s items (Clipboard History, Emoji...): the shell
+    /// queries with `query_scope` until the user leaves it.
+    EnterScope {
+        scope: String,
+        title: String,
+        placeholder: String,
     },
     /// Ask the user before running `action_id` on `key`; the shell calls
     /// `activate(key, action_id)` only if they agree.

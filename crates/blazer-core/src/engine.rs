@@ -23,7 +23,7 @@ use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
 use crate::model::{Accessory, Action, Effect, Outcome, ResultSet, Section, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
-use crate::providers::{apps, calculator, scripts};
+use crate::providers::{apps, calculator, commands, scripts};
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
 use crate::shortcut::Shortcut;
@@ -102,7 +102,7 @@ impl Catalog {
 fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provider>> {
     let p = &config.providers;
     let keyword_weight = config.ranking.keyword_weight;
-    vec![
+    let mut providers: Vec<Box<dyn Provider>> = vec![
         Box::new(calculator::CalculatorProvider::new(&p.calculator)),
         Box::new(apps::AppsProvider::new(
             apps::Settings::from_config(&p.apps, keyword_weight),
@@ -122,7 +122,17 @@ fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provide
             },
             Arc::clone(host),
         )),
-    ]
+    ];
+    // Root commands for every scoped provider.
+    let scopes = providers
+        .iter()
+        .filter_map(|p| Some((p.info().id, p.info().scope.clone()?)))
+        .collect();
+    providers.push(Box::new(commands::CommandsProvider::new(
+        &p.commands,
+        scopes,
+    )));
+    providers
 }
 
 /// Reused between queries so a keystroke allocates almost nothing.
@@ -282,34 +292,67 @@ impl Engine {
         *self.relay.0.write().unwrap_or_else(PoisonError::into_inner) = listener;
     }
 
-    /// Ranked results for `text`. Synchronous and cheap: built for every
-    /// keystroke.
+    /// Ranked results for `text` across the root providers. Synchronous and
+    /// cheap: built for every keystroke.
     pub fn query(&self, text: &str) -> ResultSet {
+        self.collect(text, None)
+    }
+
+    /// Results inside one provider's scope (Clipboard History, Emoji...). An
+    /// empty `text` lists every item in the provider's own order.
+    pub fn query_scope(&self, scope: &str, text: &str) -> ResultSet {
+        self.collect(text, Some(scope))
+    }
+
+    fn collect(&self, text: &str, scope: Option<&str>) -> ResultSet {
         let generation = self.generation.fetch_add(1, AtomicOrdering::Relaxed) + 1;
         let query = Query::new(text);
-        if query.is_empty() {
+        let catalog = self.catalog.load();
+        let included = |provider: &dyn Provider| {
+            let info = provider.info();
+            match scope {
+                Some(scope) => info.id == scope,
+                None => info.scope.as_ref().is_none_or(|s| s.in_root),
+            }
+        };
+        let browsing = query.is_empty() && scope.is_some();
+        if query.is_empty() && !browsing {
             return ResultSet {
                 generation,
                 sections: Vec::new(),
             };
         }
-        let catalog = self.catalog.load();
-        let snapshots: Vec<Arc<dyn Snapshot>> =
-            catalog.providers.iter().map(|p| p.snapshot()).collect();
+        let snapshots: Vec<Option<Arc<dyn Snapshot>>> = catalog
+            .providers
+            .iter()
+            .map(|p| included(p.as_ref()).then(|| p.snapshot()))
+            .collect();
         let mut scratch = self.scratch.lock().unwrap_or_else(PoisonError::into_inner);
         let Scratch { matcher, hits } = &mut *scratch;
         hits.clear();
         for (provider, snapshot) in snapshots.iter().enumerate() {
-            snapshot.search(
-                &query,
-                &mut Sink {
-                    matcher,
-                    hits,
-                    provider,
-                },
-            );
+            let Some(snapshot) = snapshot else { continue };
+            let mut sink = Sink {
+                matcher,
+                hits,
+                provider,
+            };
+            if browsing {
+                snapshot.browse(&mut sink);
+            } else {
+                snapshot.search(&query, &mut sink);
+            }
         }
-        self.rank(hits, &snapshots, &catalog);
+        let limit = if scope.is_some() {
+            catalog.config.search.scope_max_results
+        } else {
+            catalog.config.search.max_results
+        };
+        if browsing {
+            hits.truncate(limit); // the provider's order is the order
+        } else {
+            self.rank(hits, &snapshots, &catalog, limit);
+        }
         let sections = Self::materialise(hits.drain(..), &snapshots, &catalog);
         ResultSet {
             generation,
@@ -448,7 +491,13 @@ impl Engine {
     }
 
     /// Score every hit, then keep the best `max_results` in order.
-    fn rank(&self, hits: &mut Vec<Hit>, snapshots: &[Arc<dyn Snapshot>], catalog: &Catalog) {
+    fn rank(
+        &self,
+        hits: &mut Vec<Hit>,
+        snapshots: &[Option<Arc<dyn Snapshot>>],
+        catalog: &Catalog,
+        limit: usize,
+    ) {
         let config = &catalog.config;
         let usage = self.frecency.view(unix_now());
         let usage_weight = config.ranking.frecency_weight;
@@ -469,7 +518,6 @@ impl Engine {
                 .then(a.matched.length.cmp(&b.matched.length))
                 .then_with(|| hit_key(a, snapshots).cmp(hit_key(b, snapshots)))
         };
-        let limit = config.search.max_results;
         if hits.len() > limit && limit > 0 {
             hits.select_nth_unstable_by(limit - 1, order);
             hits.truncate(limit);
@@ -481,13 +529,15 @@ impl Engine {
     /// their own section, then one section for everything ranked.
     fn materialise(
         hits: impl Iterator<Item = Hit>,
-        snapshots: &[Arc<dyn Snapshot>],
+        snapshots: &[Option<Arc<dyn Snapshot>>],
         catalog: &Catalog,
     ) -> Vec<Section> {
         let mut sections: Vec<(Option<usize>, Section)> = Vec::new();
         for hit in hits {
             let item = match hit.source {
-                HitSource::Lazy(local) => snapshots[hit.provider].resolve(local),
+                HitSource::Lazy(local) => snapshots[hit.provider]
+                    .as_ref()
+                    .and_then(|s| s.resolve(local)),
                 HitSource::Ready(item) => Some(*item),
             };
             let Some(mut item) = item else { continue };
@@ -516,9 +566,11 @@ impl Engine {
     }
 }
 
-fn hit_key<'a>(hit: &'a Hit, snapshots: &'a [Arc<dyn Snapshot>]) -> &'a str {
+fn hit_key<'a>(hit: &'a Hit, snapshots: &'a [Option<Arc<dyn Snapshot>>]) -> &'a str {
     match &hit.source {
-        HitSource::Lazy(local) => snapshots[hit.provider].key(*local),
+        HitSource::Lazy(local) => snapshots[hit.provider]
+            .as_ref()
+            .map_or("", |s| s.key(*local)),
         HitSource::Ready(item) => &item.key,
     }
 }

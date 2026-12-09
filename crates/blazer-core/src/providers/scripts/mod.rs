@@ -166,6 +166,7 @@ impl ScriptsProvider {
                 weight,
                 ephemeral: false,
                 hotkey_action: Some(RUN),
+                scope: None,
             },
             index,
             settings,

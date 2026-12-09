@@ -33,6 +33,7 @@ impl CalculatorProvider {
                 weight: config.weight,
                 ephemeral: true,
                 hotkey_action: None,
+                scope: None,
             },
             snapshot: Arc::new(Calculator::new(config)),
         }
@@ -63,8 +64,8 @@ impl Provider for CalculatorProvider {
     ) -> Result<Outcome, ProviderError> {
         let text = answer.to_owned();
         match action {
-            COPY => Ok(Outcome::dismiss(vec![Effect::Copy { text }])),
-            PASTE => Ok(Outcome::dismiss(vec![Effect::Paste { text }])),
+            COPY => Ok(Outcome::dismiss(vec![Effect::copy_text(text)])),
+            PASTE => Ok(Outcome::dismiss(vec![Effect::paste_text(text)])),
             other => Err(ProviderError::UnknownAction(other.to_owned())),
         }
     }

@@ -118,9 +118,10 @@ pub struct Outcome {
 /// Side effects only the shell (AppKit) can perform.
 #[derive(Debug, Clone, uniffi::Enum)]
 pub enum Effect {
-    /// Open a path or URL with its default handler.
+    /// Open a path or URL; with `app` (bundle id or path), in that app.
     Open {
         target: String,
+        app: Option<String>,
     },
     /// Launch or activate an app; with `toggle`, hide it when already frontmost.
     LaunchApp {
@@ -130,11 +131,13 @@ pub enum Effect {
     Reveal {
         path: String,
     },
+    /// Put `content` on the pasteboard.
     Copy {
-        text: String,
+        content: Vec<Representation>,
     },
+    /// Put `content` on the pasteboard and paste it into the frontmost app.
     Paste {
-        text: String,
+        content: Vec<Representation>,
     },
     SetQuery {
         text: String,
@@ -152,6 +155,13 @@ pub enum Effect {
         title: String,
         message: Option<String>,
     },
+    /// Show only `scope`'s items; query with `Engine::query_scope` until the
+    /// user leaves the scope.
+    EnterScope {
+        scope: String,
+        title: String,
+        placeholder: String,
+    },
     /// Ask before running `action_id` on `key`; on approval the shell calls
     /// `Engine::activate(key, action_id)`. Carries data, not copy: the shell
     /// writes the (localised) question.
@@ -160,6 +170,24 @@ pub enum Effect {
         action_id: String,
         item_title: String,
         action_title: String,
+    },
+}
+
+/// One pasteboard representation: a UTI and its data.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Representation {
+    pub uti: String,
+    pub data: RepresentationData,
+}
+
+#[derive(Debug, Clone, uniffi::Enum)]
+pub enum RepresentationData {
+    Text {
+        text: String,
+    },
+    /// Raw bytes stored in a file (images, large blobs).
+    File {
+        path: String,
     },
 }
 

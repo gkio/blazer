@@ -47,6 +47,8 @@ hud_bottom_ratio = 0.15
 
 [search]
 max_results = 50
+# Most items listed or found inside a scope (Clipboard History, Emoji...).
+scope_max_results = 2000
 # Section titles.
 results_title = "Results"
 calculator_title = "Calculator"
@@ -113,6 +115,11 @@ timeout_seconds = 60
 max_output_bytes = 65536
 watch_debounce_ms = 500
 rescan_after_seconds = 300
+
+[providers.commands]
+# Root items that open a scoped provider (Clipboard History, Emoji...).
+weight = 1.0
+kind = "Command"
 
 # Hotkeys bound to items: item key = shortcut. Written by the app when you
 # assign one with ⌘K → Assign Hotkey.

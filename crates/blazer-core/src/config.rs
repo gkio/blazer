@@ -110,6 +110,7 @@ pub struct AppearanceConfig {
 #[serde(deny_unknown_fields)]
 pub struct SearchConfig {
     pub max_results: usize,
+    pub scope_max_results: usize,
     pub results_title: String,
     pub calculator_title: String,
 }
@@ -130,6 +131,7 @@ pub struct ProvidersConfig {
     pub apps: AppsConfig,
     pub calculator: CalculatorConfig,
     pub scripts: ScriptsConfig,
+    pub commands: CommandsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -154,6 +156,14 @@ pub struct CalculatorConfig {
     pub icon: String,
     pub timeout_ms: u64,
     pub aliases: BTreeMap<String, String>,
+}
+
+/// Root commands that open a provider's scope.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CommandsConfig {
+    pub weight: f32,
+    pub kind: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

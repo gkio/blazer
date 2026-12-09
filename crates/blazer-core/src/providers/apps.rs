@@ -155,6 +155,7 @@ impl AppsProvider {
                 weight,
                 ephemeral: false,
                 hotkey_action: Some(TOGGLE),
+                scope: None,
             },
             index,
             refresher,
@@ -206,7 +207,7 @@ impl Provider for AppsProvider {
             TOGGLE => Outcome::dismiss(vec![Effect::LaunchApp { path, toggle: true }]),
             REVEAL => Outcome::dismiss(vec![Effect::Reveal { path }]),
             COPY_PATH => Outcome::dismiss(vec![
-                Effect::Copy { text: path },
+                Effect::copy_text(path),
                 Effect::Hud {
                     text: "Copied Path".into(),
                 },

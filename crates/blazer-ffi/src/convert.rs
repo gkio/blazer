@@ -97,7 +97,7 @@ use blazer_core::model as core;
 
 use crate::types::{
     Accessory, Action, Argument, ArgumentKind, Choice, Effect, HotkeyBinding, Icon, Item, Outcome,
-    ToastStyle,
+    Representation, RepresentationData, ToastStyle,
 };
 
 impl From<blazer_core::EngineError> for EngineError {
@@ -204,11 +204,24 @@ impl From<core::Outcome> for Outcome {
 impl From<core::Effect> for Effect {
     fn from(e: core::Effect) -> Self {
         match e {
-            core::Effect::Open { target } => Self::Open { target },
+            core::Effect::Open { target, app } => Self::Open { target, app },
             core::Effect::LaunchApp { path, toggle } => Self::LaunchApp { path, toggle },
             core::Effect::Reveal { path } => Self::Reveal { path },
-            core::Effect::Copy { text } => Self::Copy { text },
-            core::Effect::Paste { text } => Self::Paste { text },
+            core::Effect::Copy { content } => Self::Copy {
+                content: content.into_iter().map(Into::into).collect(),
+            },
+            core::Effect::Paste { content } => Self::Paste {
+                content: content.into_iter().map(Into::into).collect(),
+            },
+            core::Effect::EnterScope {
+                scope,
+                title,
+                placeholder,
+            } => Self::EnterScope {
+                scope,
+                title,
+                placeholder,
+            },
             core::Effect::SetQuery { text } => Self::SetQuery { text },
             core::Effect::RecordHotkey { key } => Self::RecordHotkey { key },
             core::Effect::Hud { text } => Self::Hud { text },
@@ -245,6 +258,20 @@ impl From<blazer_core::HotkeyBinding> for HotkeyBinding {
             key: b.key,
             action_id: b.action_id,
             shortcut: b.shortcut.into(),
+        }
+    }
+}
+
+impl From<core::Representation> for Representation {
+    fn from(r: core::Representation) -> Self {
+        Self {
+            uti: r.uti,
+            data: match r.data {
+                core::RepresentationData::Text(text) => RepresentationData::Text { text },
+                core::RepresentationData::File(path) => RepresentationData::File {
+                    path: path.display().to_string(),
+                },
+            },
         }
     }
 }

@@ -25,7 +25,7 @@ rectangle.and.text.magnifyingglass app.badge flag desktopcomputer externaldrive
 """.split(whereSeparator: \.isWhitespace).map(String.init)
 
 let apps: [String: String] = [
-    "Safari": "/Applications/Safari.app", "Messages": "/System/Applications/Messages.app",
+    "Safari": "/System/Cryptexes/App/System/Applications/Safari.app", "Messages": "/System/Applications/Messages.app",
     "Mail": "/System/Applications/Mail.app", "Calendar": "/System/Applications/Calendar.app",
     "Notes": "/System/Applications/Notes.app", "Reminders": "/System/Applications/Reminders.app",
     "Music": "/System/Applications/Music.app", "Photos": "/System/Applications/Photos.app",

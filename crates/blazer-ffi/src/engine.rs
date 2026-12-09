@@ -76,6 +76,12 @@ impl Engine {
         Arc::new(self.0.query(&text).into())
     }
 
+    /// Results inside a provider's scope (from `Effect::EnterScope`); an
+    /// empty `text` lists everything in the provider's order.
+    pub fn query_scope(&self, scope: String, text: String) -> Arc<ResultSet> {
+        Arc::new(self.0.query_scope(&scope, &text).into())
+    }
+
     /// Actions for an item, primary first.
     pub fn actions(&self, key: String) -> Vec<Action> {
         self.0.actions(&key).into_iter().map(Into::into).collect()

@@ -15,14 +15,14 @@
   --W:680px; --field:56px; --r:28px; --row:56px; --icon:32px; --gap:12px;
   --title:17px; --sub:14px; --input:26px;
 }
-[data-theme=light]{
+[data-theme=light]{color-scheme:light;
   --fg:rgba(0,0,0,.85); --fg2:rgba(0,0,0,.5); --fg3:rgba(0,0,0,.28);
   --fill:rgba(0,0,0,.05); --fill2:rgba(0,0,0,.08); --sel:rgba(0,0,0,.075); --sep:rgba(0,0,0,.1);
   --glass:rgba(255,255,255,.42); --rim1:rgba(255,255,255,.95); --rim2:rgba(255,255,255,.25);
   --shadow:0 18px 50px rgba(0,20,60,.18),0 2px 8px rgba(0,20,60,.08),0 0 0 .5px rgba(0,0,0,.06);
   --pill:rgba(255,255,255,.55); --pill-active:#fff; --menu:rgba(246,246,248,.72);
 }
-[data-theme=dark]{
+[data-theme=dark]{color-scheme:dark;
   --accent:#0a84ff;
   --fg:rgba(255,255,255,.92); --fg2:rgba(255,255,255,.55); --fg3:rgba(255,255,255,.3);
   --fill:rgba(255,255,255,.07); --fill2:rgba(255,255,255,.11); --sel:rgba(255,255,255,.12); --sep:rgba(255,255,255,.12);
@@ -104,7 +104,6 @@ body{font-family:var(--font);-webkit-font-smoothing:antialiased;display:grid;gri
 input{border:0;outline:0;background:none;color:var(--fg);caret-color:var(--accent);width:100%;padding:0}
 input::placeholder{color:var(--fg3)}
 .search-input{min-width:20px}
-.empty .search-input{width:calc(var(--W) - 140px)}
 .ghost{color:var(--fg2);background:var(--fill);border-radius:12px;padding:2px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;animation:fade .2s}
 .ghost .p{background:var(--fill2);border-radius:9px;padding:0 8px;margin:0 2px}
 @keyframes fade{from{opacity:0}}
@@ -127,6 +126,7 @@ input::placeholder{color:var(--fg3)}
 .expanded .divider{opacity:1}
 .chips{display:flex;gap:8px;padding:10px 18px 4px;overflow-x:auto;scrollbar-width:none;flex:none}
 .chips:empty{display:none}
+.chips:has(+ #content:empty){padding-bottom:12px}
 .chip{flex:none;font-size:15px;color:var(--fg2);background:var(--fill);border:0;border-radius:10px;padding:4px 12px;font-family:inherit;transition:background .15s,color .15s}
 .chip:hover{background:var(--fill2)}
 .chip.on{background:var(--accent);color:#fff}
@@ -275,7 +275,7 @@ aside .log{font:11px ui-monospace,Menlo,monospace;color:#8e8e93;min-height:40px;
         <div class="field" id="field">
           <span class="lead" id="lead"></span>
           <span id="token"></span>
-          <span class="inputwrap" id="iw"><span class="mirror" id="mirror"></span><input id="q" class="search-input" autocomplete="off" spellcheck="false" aria-label="Search"></span>
+          <span class="inputwrap" id="iw"><span class="mirror" id="mirror"></span><input id="q" size="1" class="search-input" autocomplete="off" spellcheck="false" aria-label="Search"></span>
           <span id="sentence" style="display:contents"></span>
           <span id="ghost"></span>
           <span class="flex"></span>
@@ -520,7 +520,7 @@ function search(q, filter) {
 /* ───────── State ───────── */
 const S = { open: true, pointer: false, mode: "search", q: "", scope: null, chip: null, sel: 0, param: null, history: false, menu: null, ql: false, qkEdit: null, recording: false, view: null, appCat: null };
 const MODES = {
-  apps: { lead: A_GLYPH, ph: "Applications", src: "Applications" }, files: { lead: sf("folder"), ph: "Files" },
+  apps: { lead: A_GLYPH, ph: "Applications" }, files: { lead: sf("folder"), ph: "Files" },
   actions: { lead: sf("square.2.layers.3d"), ph: "Actions" }, clipboard: { lead: sf("doc.on.doc"), ph: "Clipboard" },
   snippets: { lead: sf("text.cursor"), ph: "Snippets" }, emoji: { lead: sf("face.smiling"), ph: "Emoji & Symbols" },
   windows: { lead: sf("macwindow"), ph: "Window Layouts" }, quicklinks: { lead: sf("link"), ph: "Quicklinks" },
@@ -539,6 +539,8 @@ const VARIANTS = {
 const $ = (id) => document.getElementById(id);
 const body = document.body, sl = $("sl"), panel = $("panel"), q = $("q");
 const variant = () => +body.dataset.variant;
+new ResizeObserver(() => sizePanel()).observe($("inner")); // height follows content, animated by CSS
+panel.onscroll = () => { panel.scrollLeft = 0; panel.scrollTop = 0; }; // focus must never scroll the glass
 
 function iconHTML(ic, cls = "") {
   if (!ic) return `<span class="ico"></span>`;
@@ -612,7 +614,7 @@ function render() {
   S.sel = Math.max(0, Math.min(S.sel, RESULTS.length - 1));
   const browsing = S.mode !== "search";
   const l = S.q.trim();
-  const expanded = !!(l || browsing || S.param || S.history || S.scope || (v === 3 && S.pointer && !S.open === false && S.v3chips));
+  const expanded = !!(l || browsing || S.param || S.history || S.scope || (v === 3 && S.pointer));
   sl.classList.toggle("expanded", expanded);
   sl.classList.toggle("pointer", S.pointer);
   sl.classList.toggle("params", !!S.param);
@@ -637,7 +639,7 @@ function render() {
 
   // content
   $("content").innerHTML = contentHTML(v);
-  if (v === 4 && RESULTS.length && expanded) $("content").querySelector(".preview").innerHTML = previewHTML(RESULTS[S.sel]);
+  const pv = $("content").querySelector(".preview"); if (pv) pv.innerHTML = previewHTML(RESULTS[S.sel]);
   sizePanel();
   $("content").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
 }
@@ -647,13 +649,13 @@ function ghostText(top) {
   return esc(top.arg ? `${top.title}` : top.title);
 }
 function chipsHTML(v, expanded) {
-  if (S.param || !expanded && !(v === 3 && S.v3chips)) return "";
+  if (S.param || !expanded) return "";
   if (S.scope) return ["Folders", "PDF", "Preview"].map((c) => `<button class="chip">${c}</button>`).join("");
   if (S.mode === "apps") return ["Utilities", "Productivity", "Developer Tools", "Social", "Music", "Photo & Video", "Reference", "Entertainment"].map((c) => `<button class="chip${S.appCat === c ? " on" : ""}" data-cat="${c}">${c}</button>`).join("");
   if (S.mode === "files") return ["Recents", "Documents", "Desktop", "Downloads", "iCloud Drive", "PDF", "Images", "Folders"].map((c) => `<button class="chip">${c}</button>`).join("");
   if (S.mode === "actions") return ["Messages", "Mail", "Reminders", "Quicklinks", "Scripts", "System", "Windows", "Shortcuts"].map((c) => `<button class="chip">${c}</button>`).join("");
   if (S.mode !== "search") return "";
-  if (!S.q.trim() && v === 3) return PLUGIN_VIEWS.map((p) => `<button class="chip" data-view="${p}">${MODES[p].ph}</button>`).join("");
+  if (!S.q.trim() && v === 3) return ["apps", "files", "actions", ...PLUGIN_VIEWS].map((p) => `<button class="chip" data-view="${p}">${MODES[p].ph}</button>`).join("");
   if (S.history) return "";
   const srcs = [...new Set(search(S.q).map((x) => x.src))].filter((s) => s && s !== "Web");
   return srcs.map((c) => `<button class="chip${S.chip === c ? " on" : ""}" data-chip="${esc(c)}">${esc(c)}</button>`).join("");
@@ -713,7 +715,7 @@ function renderSentence() {
   $("sentence").innerHTML = item.sentence.map((w) => {
     if (typeof w === "string") return `<span class="word">${esc(w)}</span>`;
     const i = si++, val = values[w.k] || "";
-    return `<span class="param${i === idx ? " active" : ""}" data-slot="${i}"><span class="mirror">${esc(val || w.k)}</span><input data-slot="${i}" value="${esc(val)}" placeholder="${esc(w.k)}" spellcheck="false"></span>`;
+    return `<span class="param${i === idx ? " active" : ""}" data-slot="${i}"><span class="mirror">${esc(val || w.k)}</span><input size="1" data-slot="${i}" value="${esc(val)}" placeholder="${esc(w.k)}" spellcheck="false"></span>`;
   }).join(" ") + (slots[idx]?.multi ? ` <span class="param add">+</span>` : "") + ` <span class="run">— Run</span>`;
   const inp = $("sentence").querySelector(`input[data-slot="${idx}"]`);
   inp?.focus(); inp?.setSelectionRange(inp.value.length, inp.value.length);

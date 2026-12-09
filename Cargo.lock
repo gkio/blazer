@@ -140,6 +140,8 @@ name = "blazer-ffi"
 version = "0.1.0"
 dependencies = [
  "blazer-core",
+ "log",
+ "tempfile",
  "thiserror",
  "uniffi",
 ]

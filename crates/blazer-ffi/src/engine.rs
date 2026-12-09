@@ -53,7 +53,11 @@ impl Engine {
             Path::new(&data_dir),
         )?);
         let debounce = engine.with_config(|c| c.behavior.config_reload_debounce_ms);
-        engine.watch_config(Duration::from_millis(debounce))?;
+        // Live reload is a convenience: without it the launcher still works and
+        // "Reload Configuration" still applies edits.
+        if let Err(e) = engine.watch_config(Duration::from_millis(debounce)) {
+            log::warn!("config edits will need a manual reload: {e}");
+        }
         Ok(Arc::new(Self(engine)))
     }
 
@@ -101,5 +105,20 @@ impl Engine {
     pub fn set_listener(&self, listener: Option<Arc<dyn EngineListener>>) {
         self.0
             .set_listener(listener.map(|l| Arc::new(Forward(l)) as Arc<dyn blazer_core::Listener>));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unwatchable_config_location_still_starts() {
+        let data = tempfile::tempdir().unwrap();
+        let engine = Engine::new(
+            "/nonexistent/blazer/config.toml".into(),
+            data.path().display().to_string(),
+        );
+        assert!(engine.is_ok());
     }
 }

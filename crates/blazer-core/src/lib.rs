@@ -16,6 +16,7 @@ pub mod query;
 pub mod refresh;
 pub mod results;
 pub mod shortcut;
+pub mod snippets;
 pub mod text;
 pub mod watch;
 pub mod windows;

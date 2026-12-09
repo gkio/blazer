@@ -146,6 +146,51 @@ skin_tone = 0
 emoji_kind = "Emoji"
 symbol_kind = "Symbol"
 
+[providers.snippets]
+weight = 1.0
+section_title = "Snippets"
+kind = "Snippet"
+# The "Search Snippets" command: paste or copy a snippet by name.
+title = "Search Snippets"
+placeholder = "Search snippets..."
+icon = "text.quote"
+in_root = false
+# TOML files with [[snippets]] tables: name, keyword, text, and optionally
+# word, propagate_case, apps, exclude_apps.
+directories = ["~/.config/blazer/snippets"]
+max_depth = 3
+watch_debounce_ms = 300
+rescan_after_seconds = 300
+# Defaults for snippets that don't set them: expand only as a whole word;
+# adapt to the typed case ("Sig" → Capitalized, "SIG" → UPPERCASE).
+word = false
+propagate_case = false
+# Characters that end a word (one character each).
+separators = [" ", ",", ";", ":", ".", "?", "!", "(", ")", "{", "}", "[", "]", "<", ">", "'", "\"", "\r", "\t", "\n", "\u000C", "\u00A0"]
+# Keystrokes Backspace can undo while matching a keyword.
+history = 5
+# Keys that move the caret: forget what was typed.
+reset_keys = ["left", "right", "up", "down", "home", "end", "page_up", "page_down", "escape", "forward_delete"]
+undo_key = "delete"
+
+# How the shell injects an expansion. No fixed sleeps: delays are opt-in.
+[providers.snippets.injection]
+# Longer texts are pasted (one ⌘V) instead of typed. Typing costs one key
+# event pair per 20 UTF-16 units and each is processed by the target app;
+# past ~100 graphemes (5+ event pairs) a single paste is faster and atomic.
+paste_threshold = 100
+# UTF-16 units per typed key event (the system truncates longer strings).
+chunk_units = 20
+# Delay between synthesized key events, for apps that drop fast input.
+key_delay_ms = 0
+# Restore the previous clipboard once the target app has read the paste,
+# or after this long at the latest.
+paste_restore_timeout_ms = 1000
+# Wait at most this long for held modifiers to be released before injecting.
+modifier_release_timeout_ms = 1000
+# Tag on synthesized events so Blazer's own keyboard monitor ignores them.
+event_marker = 1112300114
+
 [providers.commands]
 section_title = "Commands"
 # Root items that open a scoped provider (Clipboard History, Emoji...).

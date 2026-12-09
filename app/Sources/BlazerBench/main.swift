@@ -40,3 +40,18 @@ for query in queries {
     }
     print(query.padding(toLength: 18, withPad: " ", startingAt: 0), String(format: "%5d", items), percentile(0.5), percentile(0.9), percentile(0.99))
 }
+
+// Snippets: one keyboard event through the FFI, as the event tap sends it.
+let prose = Array("the quick brown fox jumps over the lazy dog ").map(String.init)
+var keySamples: [Duration] = []
+keySamples.reserveCapacity(iterations * 10)
+for i in 0..<(iterations * 10) {
+    let chars = prose[i % prose.count]
+    keySamples.append(clock.measure { _ = engine.snippetKey(chars: chars, keyCode: 0, command: false, secureInput: false) })
+}
+keySamples.sort()
+func nanoseconds(_ samples: [Duration], _ p: Double) -> String {
+    let nanos = Double(samples[Int(Double(samples.count - 1) * p)].components.attoseconds) / 1e9
+    return String(format: "%6.0fns", nanos)
+}
+print("snippet keystroke", "     ", nanoseconds(keySamples, 0.5), nanoseconds(keySamples, 0.9), nanoseconds(keySamples, 0.99))

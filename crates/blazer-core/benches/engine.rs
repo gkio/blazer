@@ -1,12 +1,17 @@
 //! Latency of the hot paths, on this machine's real data.
 //! `cargo bench -p blazer-core` (or `make bench`).
 
+use std::fmt::Write;
 use std::path::Path;
 use std::sync::LazyLock;
 
 use blazer_core::Engine;
 use blazer_core::config::Config;
+use blazer_core::model::Outcome;
+use blazer_core::provider::Host;
 use blazer_core::providers::{apps, calculator, scripts};
+use blazer_core::snippets::expander::Input;
+use blazer_core::snippets::{self, Snippets};
 
 fn main() {
     divan::main();
@@ -82,4 +87,75 @@ fn index_scripts(bencher: divan::Bencher) {
         scripts::Settings::from_config(&config.providers.scripts, config.ranking.keyword_weight);
     settings.directories = vec![dir.path().to_owned()];
     bencher.bench(|| scripts::scan(&settings));
+}
+
+struct NoHost;
+
+impl Host for NoHost {
+    fn invalidated(&self) {}
+    fn outcome(&self, _: Outcome) {}
+}
+
+/// A snippet store with 1,000 keywords (half whole-word, a quarter
+/// case-propagating), in a temporary folder.
+static SNIPPETS: LazyLock<(tempfile::TempDir, Snippets)> = LazyLock::new(|| {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let mut toml = String::new();
+    for i in 0..1_000 {
+        let _ = write!(
+            toml,
+            "[[snippets]]\nname = \"S{i}\"\nkeyword = \";k{i}x\"\ntext = \"expansion {i}\"\n\
+             word = {}\npropagate_case = {}\n",
+            i % 2 == 0,
+            i % 4 == 0,
+        );
+    }
+    std::fs::write(dir.path().join("bench.toml"), toml).expect("write snippets");
+    let config = defaults();
+    let mut settings = snippets::Settings::from_config(
+        &config.providers.snippets,
+        &config.placeholders,
+        config.ranking.keyword_weight,
+    )
+    .expect("valid defaults");
+    settings.directories = vec![dir.path().to_owned()];
+    let store = Snippets::new(settings, std::sync::Arc::new(NoHost));
+    (dir, store)
+});
+
+fn key(c: &str) -> Input<'_> {
+    Input::Key {
+        chars: Some(c),
+        key_code: 0,
+        command: false,
+        secure: false,
+    }
+}
+
+/// One keystroke of ordinary typing (nothing expands): the common case.
+#[divan::bench]
+fn snippet_keystroke(bencher: divan::Bencher) {
+    let store = &SNIPPETS.1;
+    let text: Vec<String> = "the quick brown fox; jumps over the lazy dog, k12 ;k9 "
+        .chars()
+        .map(String::from)
+        .collect();
+    let mut i = 0;
+    bencher.bench_local(|| {
+        let c = &text[i % text.len()];
+        i += 1;
+        store.handle(key(divan::black_box(c)))
+    });
+}
+
+/// Typing a whole keyword: five keystrokes, the last one expands.
+#[divan::bench]
+fn snippet_expansion(bencher: divan::Bencher) {
+    let store = &SNIPPETS.1;
+    bencher.bench_local(|| {
+        [" ", ";", "k", "5", "x"]
+            .into_iter()
+            .filter_map(|c| store.handle(key(divan::black_box(c))))
+            .count()
+    });
 }

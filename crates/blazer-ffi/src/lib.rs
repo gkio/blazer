@@ -11,11 +11,15 @@
 mod convert;
 mod engine;
 mod results;
+mod snippets;
 mod types;
 mod windows;
 
 pub use engine::{Engine, EngineListener};
 pub use results::ResultSet;
+pub use snippets::{
+    InjectionMethod, InjectionSettings, SnippetBody, SnippetExpansion, SnippetInjection,
+};
 pub use types::*;
 pub use windows::{WindowContext, WindowRect, WindowScreen, WindowTarget};
 

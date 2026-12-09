@@ -24,11 +24,12 @@ use crate::frecency::{self, Frecency};
 use crate::model::{Action, Effect, Outcome, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::windows as windows_provider;
-use crate::providers::{apps, calculator, commands, glyphs, scripts};
+use crate::providers::{apps, calculator, commands, glyphs, scripts, snippets as snippet_provider};
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
 use crate::results::{ResultSet, Row, SectionRange};
 use crate::shortcut::Shortcut;
+use crate::snippets::{self, Snippets};
 use crate::watch::{Watch, watch};
 use crate::windows;
 
@@ -107,7 +108,11 @@ impl Catalog {
     }
 }
 
-fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provider>> {
+fn build_providers(
+    config: &Config,
+    host: &Arc<dyn Host>,
+    snippets: &Arc<Snippets>,
+) -> Vec<Box<dyn Provider>> {
     let p = &config.providers;
     let keyword_weight = config.ranking.keyword_weight;
     let mut providers: Vec<Box<dyn Provider>> = vec![
@@ -135,6 +140,10 @@ fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provide
             glyphs::Settings::from_config(&p.glyphs, keyword_weight),
         )),
         Box::new(windows_provider::WindowsProvider::new(&p.windows)),
+        Box::new(snippet_provider::SnippetsProvider::new(
+            &p.snippets,
+            Arc::clone(snippets),
+        )),
     ];
     // Root commands for every scoped provider.
     let scopes = providers
@@ -204,6 +213,8 @@ pub struct Engine {
     config_watch: Mutex<Option<Watch>>,
     /// Per-window arrangement history; outlives config reloads.
     window_history: windows::History,
+    /// Typing state outlives catalogs: reconfigured in place on reload.
+    snippets: Arc<Snippets>,
 }
 
 impl Engine {
@@ -214,7 +225,8 @@ impl Engine {
         let config = Config::from_overlay(text.as_deref(), &config_path.display().to_string())?;
         let relay = Arc::new(Relay::default());
         let host: Arc<dyn Host> = Arc::clone(&relay) as Arc<dyn Host>;
-        let providers = Arc::new(build_providers(&config, &host));
+        let snippets = Arc::new(Snippets::new(snippet_settings(&config)?, Arc::clone(&host)));
+        let providers = Arc::new(build_providers(&config, &host, &snippets));
         let r = &config.ranking;
         let frecency = Frecency::open(
             &data_dir.join(FRECENCY_FILE),
@@ -236,6 +248,7 @@ impl Engine {
             relay,
             host,
             config_watch: Mutex::new(None),
+            snippets,
         })
     }
 
@@ -285,6 +298,13 @@ impl Engine {
         let config =
             Config::from_overlay(text.as_deref(), &self.config_path.display().to_string())?;
         let current = self.catalog.load();
+        if config.providers.snippets != current.config.providers.snippets
+            || config.placeholders != current.config.placeholders
+            || config.ranking.keyword_weight.to_bits()
+                != current.config.ranking.keyword_weight.to_bits()
+        {
+            self.snippets.reconfigure(snippet_settings(&config)?);
+        }
         let providers = if config.providers == current.config.providers
             // Did the configured value change? Exact, not approximate.
             && config.ranking.keyword_weight.to_bits()
@@ -292,12 +312,17 @@ impl Engine {
         {
             Arc::clone(&current.providers)
         } else {
-            Arc::new(build_providers(&config, &self.host))
+            Arc::new(build_providers(&config, &self.host, &self.snippets))
         };
         self.catalog
             .store(Arc::new(Catalog::new(config, providers)?));
         *applied = text;
         Ok(true)
+    }
+
+    /// Text expansion: keyboard events in, injection plans out.
+    pub fn snippets(&self) -> &Snippets {
+        &self.snippets
     }
 
     /// Read the current configuration.
@@ -641,6 +666,14 @@ fn hit_key<'a>(hit: &'a Hit, snapshots: &'a [Option<Arc<dyn Snapshot>>]) -> &'a 
             .map_or("", |s| s.key(*local)),
         HitSource::Ready(item) => &item.key,
     }
+}
+
+fn snippet_settings(config: &Config) -> Result<snippets::Settings, ConfigError> {
+    snippets::Settings::from_config(
+        &config.providers.snippets,
+        &config.placeholders,
+        config.ranking.keyword_weight,
+    )
 }
 
 /// The user's config text, or `None` when there is no file.

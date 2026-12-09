@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use blazer_core::model::{Accessory, Effect, Outcome, ToastStyle};
+use blazer_core::snippets::expander::Input as KeyboardInput;
+use blazer_core::snippets::{Expansion, ExpansionBody, Injection, Method};
 use blazer_core::{Engine, EngineError, Listener};
 
 struct Fixture {
@@ -44,12 +46,17 @@ impl Fixture {
             "silent",
             "echo hello from blazer",
         );
+        let snippets_dir = root.path().join("snippets");
+        std::fs::create_dir_all(&snippets_dir).unwrap();
+        std::fs::write(snippets_dir.join("mail.toml"), SNIPPETS).unwrap();
         let config = format!(
             "[providers.apps]\ndirectories = [{apps:?}]\nextra = []\n{apps_config}\
              [providers.scripts]\ndirectories = [{scripts:?}]\n\
+             [providers.snippets]\ndirectories = [{snippets:?}]\nwatch_debounce_ms = 50\n\
              [ranking]\nfrecency_write_delay_ms = 10\n",
             apps = apps_dir.display().to_string(),
             scripts = scripts_dir.display().to_string(),
+            snippets = snippets_dir.display().to_string(),
         );
         std::fs::write(root.path().join("config.toml"), config).unwrap();
         let engine =
@@ -147,6 +154,25 @@ fn append(path: &Path, text: &str) {
     current.push_str(text);
     std::fs::write(path, current).unwrap();
 }
+
+/// Snippet definitions every fixture starts with.
+const SNIPPETS: &str = r#"
+[[snippets]]
+name = "Signature"
+keyword = ";sig"
+text = "Best,\n{cursor}G"
+
+[[snippets]]
+name = "Greeting"
+keyword = ";hi"
+text = "Hello {argument name=\"who\"}!"
+
+[[snippets]]
+name = "Shrug"
+keyword = "shrug"
+word = true
+text = "¯\\_(ツ)_/¯"
+"#;
 
 fn make_bundle(dir: &Path, name: &str) {
     let contents = dir.join(format!("{name}.app/Contents"));
@@ -689,4 +715,101 @@ fn skin_tone_preference_applies_when_pasting() {
     f.engine.reload().unwrap();
     let outcome = f.engine.activate("glyphs:👋", "paste", &[]).unwrap();
     assert_eq!(outcome.effects, vec![Effect::paste_text("👋🏽")]);
+}
+
+fn key(chars: &str) -> KeyboardInput<'_> {
+    KeyboardInput::Key {
+        chars: Some(chars),
+        key_code: 0,
+        command: false,
+        secure: false,
+    }
+}
+
+/// Types `text` one character at a time through the engine.
+fn type_keys(engine: &Engine, text: &str) -> Option<Expansion> {
+    let mut buf = [0u8; 4];
+    text.chars()
+        .find_map(|c| engine.snippets().handle(key(c.encode_utf8(&mut buf))))
+}
+
+#[test]
+fn typing_a_keyword_returns_an_injection_with_the_caret_placed() {
+    let f = Fixture::new();
+    let expansion = type_keys(&f.engine, "ok ;sig").unwrap();
+    assert_eq!(
+        (expansion.backspaces, expansion.body),
+        (
+            4,
+            ExpansionBody::Ready(Injection {
+                text: "Best,\nG".into(),
+                cursor_left: 1,
+                method: Method::Type,
+            })
+        )
+    );
+}
+
+#[test]
+fn whole_word_snippets_restore_the_separator() {
+    let f = Fixture::new();
+    let ExpansionBody::Ready(injection) = type_keys(&f.engine, "shrug ").unwrap().body else {
+        panic!("expected a ready expansion");
+    };
+    assert_eq!(injection.text, "¯\\_(ツ)_/¯ ");
+}
+
+#[test]
+fn snippets_with_arguments_wait_for_input() {
+    let f = Fixture::new();
+    let expansion = type_keys(&f.engine, ";hi").unwrap();
+    let asked = matches!(&expansion.body, ExpansionBody::NeedsInput { arguments, .. } if arguments.len() == 1);
+    let injection = f
+        .engine
+        .snippets()
+        .complete(&["Ana".into()], &[], None)
+        .unwrap();
+    assert!(asked && injection.text == "Hello Ana!");
+}
+
+#[test]
+fn snippets_are_searchable_inside_their_scope() {
+    let f = Fixture::new();
+    let titles: Vec<String> = f
+        .engine
+        .query_scope("snippets", "sig")
+        .materialised()
+        .into_iter()
+        .flat_map(|s| s.items)
+        .map(|i| i.title)
+        .collect();
+    assert_eq!(titles, ["Signature"]);
+}
+
+#[test]
+fn pasting_a_snippet_from_search_renders_it() {
+    let f = Fixture::new();
+    let outcome = f
+        .engine
+        .activate("snippets:mail.toml#Signature", "paste", &[])
+        .unwrap();
+    assert_eq!(outcome.effects, [Effect::paste_text("Best,\nG")]);
+}
+
+#[test]
+fn edited_snippet_files_apply_without_a_restart() {
+    let f = Fixture::new();
+    std::fs::write(
+        f.root.path().join("snippets/extra.toml"),
+        "[[snippets]]\nname = \"Date\"\nkeyword = \";dd\"\ntext = \"today\"\n",
+    )
+    .unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while type_keys(&f.engine, " ;dd").is_none() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "new snippet never loaded"
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

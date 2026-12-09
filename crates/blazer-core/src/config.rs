@@ -153,6 +153,7 @@ pub struct ProvidersConfig {
     pub calculator: CalculatorConfig,
     pub scripts: ScriptsConfig,
     pub commands: CommandsConfig,
+    pub snippets: SnippetsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -177,6 +178,40 @@ pub struct CalculatorConfig {
     pub icon: String,
     pub timeout_ms: u64,
     pub aliases: BTreeMap<String, String>,
+}
+
+/// Text expansion: where definitions live and how keywords are detected.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SnippetsConfig {
+    pub weight: f32,
+    pub kind: String,
+    pub title: String,
+    pub placeholder: String,
+    pub icon: String,
+    pub in_root: bool,
+    pub directories: Vec<String>,
+    pub max_depth: usize,
+    pub watch_debounce_ms: u64,
+    pub rescan_after_seconds: u64,
+    pub word: bool,
+    pub propagate_case: bool,
+    pub separators: Vec<String>,
+    pub history: usize,
+    pub reset_keys: Vec<String>,
+    pub undo_key: String,
+    pub injection: InjectionConfig,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InjectionConfig {
+    pub paste_threshold: u32,
+    pub chunk_units: u32,
+    pub key_delay_ms: u32,
+    pub paste_restore_timeout_ms: u32,
+    pub modifier_release_timeout_ms: u32,
+    pub event_marker: i64,
 }
 
 /// Root commands that open a provider's scope.

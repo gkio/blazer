@@ -275,4 +275,7 @@ pub enum EngineError {
     UnknownItem { key: String },
     #[error("shortcut already used by {key}")]
     ShortcutTaken { key: String },
+    /// An operation failed in a way the user can act on.
+    #[error("{message}")]
+    Failed { message: String },
 }

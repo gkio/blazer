@@ -11,10 +11,14 @@
 mod convert;
 mod engine;
 mod results;
+mod snippets;
 mod types;
 
 pub use engine::{Engine, EngineListener};
 pub use results::ResultSet;
+pub use snippets::{
+    InjectionMethod, InjectionSettings, SnippetBody, SnippetExpansion, SnippetInjection,
+};
 pub use types::*;
 
 uniffi::setup_scaffolding!();

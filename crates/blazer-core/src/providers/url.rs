@@ -160,7 +160,7 @@ impl Snapshot for Detector {
         sink.push_item(item, matched, Placement::Pinned(0));
     }
 
-    fn key(&self, _: u32) -> &str {
+    fn key(&self, _: u32) -> &'static str {
         "" // every hit is pushed ready-made
     }
 

@@ -213,7 +213,7 @@ impl Snapshot for Quickrun {
         }
     }
 
-    fn key(&self, _: u32) -> &str {
+    fn key(&self, _: u32) -> &'static str {
         "" // every hit is pushed ready-made
     }
 

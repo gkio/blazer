@@ -13,12 +13,14 @@ pub mod geometry;
 pub mod history;
 pub mod screens;
 pub mod settings;
+pub mod snap;
 
 pub use action::Action;
 pub use geometry::Rect;
 pub use history::History;
 pub use screens::{Screen, ScreenOrder};
 pub use settings::{Layout, RepeatMode, Settings, WindowsConfig};
+pub use snap::{Snap, SnapConfig, SnapTarget, snap};
 
 use action::Side;
 use calculate::{Input, Placement, calculate};

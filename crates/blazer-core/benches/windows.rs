@@ -61,3 +61,21 @@ fn engine_arrange_window(bencher: divan::Bencher, id: &str) {
         }
     });
 }
+
+/// One drag event: the snap area (and preview frame) under the pointer.
+/// Pointers: left edge, bottom edge (thirds), a corner, and open space.
+#[divan::bench(args = [(2.0, 400.0), (700.0, 2.0), (2.0, 980.0), (700.0, 400.0)])]
+fn snap(bencher: divan::Bencher, (x, y): (f64, f64)) {
+    let settings = settings();
+    let window = Rect::new(200.0, 150.0, 800.0, 600.0);
+    bencher.bench_local(|| {
+        windows::snap(
+            divan::black_box(x),
+            divan::black_box(y),
+            window,
+            &SCREENS,
+            &settings,
+        )
+        .is_some()
+    });
+}

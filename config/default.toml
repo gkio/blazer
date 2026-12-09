@@ -371,6 +371,26 @@ hidden = []
 #   height = 1.0
 layouts = []
 
+# Drag a window to a screen edge or corner to give it that area (like
+# Windows Snap). Each zone lists action ids: one covers the whole zone,
+# several split the edge into equal parts along its length. [] = off.
+[providers.windows.snap]
+enabled = true
+# Points from a corner, along either edge, that count as the corner.
+corner_size = 20
+# Points from an edge that count as touching it.
+edge_margin = 5
+
+[providers.windows.snap.zones]
+top-left = ["top-left"]
+top-right = ["top-right"]
+bottom-left = ["bottom-left"]
+bottom-right = ["bottom-right"]
+top = ["maximize"]
+bottom = ["first-third", "center-third", "last-third"]
+left = ["left-half"]
+right = ["right-half"]
+
 [providers.windows.titles]
 left-half = "Left Half"
 right-half = "Right Half"

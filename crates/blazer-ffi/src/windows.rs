@@ -66,6 +66,17 @@ pub struct WindowScreen {
     pub visible_frame: WindowRect,
 }
 
+/// The snap area under the pointer while a window is dragged.
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct WindowSnap {
+    /// Action id to run with `arrange_window` when the drag ends here.
+    pub action: String,
+    /// Preview frame, Cocoa coordinates.
+    pub frame: WindowRect,
+    /// Index into `WindowContext::screens`.
+    pub screen: u32,
+}
+
 /// The focused window and the displays.
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
 pub struct WindowContext {
@@ -117,6 +128,28 @@ impl Engine {
             set_size: target.set_size,
             set_position: target.set_position,
             settle: target.settle,
+        })
+    }
+
+    /// Drag-to-edge snapping. Call on every drag event of a window being
+    /// moved, with the pointer in Cocoa coordinates and the window's frame
+    /// from when the drag began: show `frame` as a preview while it is
+    /// `Some`, hide it on `None`. On release over an area, run
+    /// `arrange_window(snap.action, context)`. Pure and allocation-light.
+    pub fn snap_window(&self, x: f64, y: f64, context: WindowContext) -> Option<WindowSnap> {
+        let screens: Vec<windows::Screen> = context
+            .screens
+            .iter()
+            .map(|s| windows::Screen {
+                frame: s.frame.into(),
+                visible: s.visible_frame.into(),
+            })
+            .collect();
+        let (action, frame, screen) = self.0.snap_window(x, y, context.frame.into(), &screens)?;
+        Some(WindowSnap {
+            action,
+            frame: frame.into(),
+            screen: u32::try_from(screen).unwrap_or(u32::MAX),
         })
     }
 

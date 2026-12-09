@@ -97,6 +97,8 @@ pub struct WindowsConfig {
     pub grid_titles: BTreeMap<String, String>,
     /// Action id → SF Symbol; others use `icon`.
     pub icons: BTreeMap<String, String>,
+    /// Drag-to-edge snap areas.
+    pub snap: super::snap::SnapConfig,
 }
 
 /// Everything the calculations need, in ready-to-use form.
@@ -119,6 +121,7 @@ pub struct Settings {
     /// Sizes a repeated half or corner cycles through, in cycle order.
     cycle_sizes: Vec<f64>,
     pub layouts: Vec<Layout>,
+    pub snap: super::snap::Snap,
 }
 
 /// The size a first press of a half produces; cycles start after it.
@@ -176,6 +179,7 @@ impl Settings {
             screen_order: c.screen_order,
             cycle_sizes: sizes,
             layouts: c.layouts.clone(),
+            snap: super::snap::Snap::from_config(&c.snap)?,
         })
     }
 

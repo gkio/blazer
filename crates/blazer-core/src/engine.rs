@@ -554,6 +554,23 @@ impl Engine {
         windows::arrange(action, context, &catalog.windows, &self.window_history)
     }
 
+    /// The snap area under the pointer at `(x, y)` while a window at
+    /// `window` is dragged: its action id (run it with [`arrange_window`]
+    /// on release), the preview frame and the screen. Pure; records nothing.
+    ///
+    /// [`arrange_window`]: Self::arrange_window
+    pub fn snap_window(
+        &self,
+        x: f64,
+        y: f64,
+        window: windows::Rect,
+        screens: &[windows::Screen],
+    ) -> Option<(String, windows::Rect, usize)> {
+        let catalog = self.catalog.load();
+        windows::snap(x, y, window, screens, &catalog.windows)
+            .map(|t| (t.action.to_owned(), t.frame, t.screen))
+    }
+
     /// Optional: the frame the shell read back after arranging (an app may
     /// refuse the exact size). Without it the target frame is assumed.
     pub fn window_moved(&self, window: u64, frame: windows::Rect) {

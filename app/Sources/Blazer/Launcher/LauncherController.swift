@@ -13,6 +13,8 @@ import Carbon.HIToolbox
 final class LauncherController: NSObject {
     var onHotkeysChanged: (() -> Void)?
     var onRecordingChanged: ((Bool) -> Void)?
+    /// "Reload Blazer": the app reloads the configuration.
+    var onReloadConfig: (() -> Void)?
     /// The launcher opened or entered a view: moments when the clipboard may
     /// hold something new.
     var onWillShowContent: (() -> Void)?
@@ -254,6 +256,8 @@ final class LauncherController: NSObject {
             case let .enterScope(id, _, placeholder, layout):
                 if !window.isVisible { show() }
                 enterScope(id, placeholder: placeholder, layout: layout)
+            case .reloadConfig:
+                onReloadConfig?()
             case let .arrangeWindow(action):
                 windows.arrange(action)
             case let .confirm(key, actionId, itemTitle, actionTitle):

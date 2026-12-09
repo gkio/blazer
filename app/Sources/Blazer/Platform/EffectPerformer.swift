@@ -33,7 +33,9 @@ final class EffectPerformer {
             hud.show(text)
         case let .toast(_, title, message):
             hud.show([title, message].compactMap(\.self).joined(separator: " — "))
-        case .setQuery, .recordHotkey, .confirm, .enterScope, .arrangeWindow:
+        case .quit:
+            NSApp.terminate(nil) // applicationWillTerminate restores the Hyper key
+        case .setQuery, .recordHotkey, .confirm, .enterScope, .arrangeWindow, .reloadConfig:
             assertionFailure("launcher effects are handled by LauncherController")
         }
     }

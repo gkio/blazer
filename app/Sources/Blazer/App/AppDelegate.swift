@@ -115,6 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         launcher.onHotkeysChanged = { [weak self] in self?.registerHotkeys() }
         launcher.onRecordingChanged = { [weak self] recording in self?.hotkeys.isEnabled = !recording }
         launcher.onWillShowContent = { [weak self] in self?.clipboard?.trigger() }
+        launcher.onReloadConfig = { [weak self] in self?.reload() }
         self.launcher = launcher
         registerHotkeys()
         hyperKey?.stop()

@@ -76,6 +76,9 @@ directories = [
 extra = ["/System/Library/CoreServices/Finder.app"]
 # File names, paths or bundle identifiers to leave out.
 exclude = []
+# The last segment of an app's bundle identifier is searchable too
+# ("AddressBook" finds Contacts), unless it is one of these generic words.
+ignored_id_segments = ["app", "mac", "macos", "osx", "desktop", "client", "helper"]
 # Rescan this long after the last change in the directories.
 watch_debounce_ms = 500
 

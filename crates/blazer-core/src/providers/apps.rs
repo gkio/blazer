@@ -36,6 +36,8 @@ pub struct Settings {
     pub max_depth: usize,
     pub kind: String,
     pub keyword_weight: f32,
+    /// Lowercase bundle-identifier segments too generic to be an alias.
+    pub ignored_id_segments: HashSet<String>,
 }
 
 impl Settings {
@@ -47,6 +49,11 @@ impl Settings {
             max_depth: config.max_depth,
             kind: config.kind.clone(),
             keyword_weight,
+            ignored_id_segments: config
+                .ignored_id_segments
+                .iter()
+                .map(|s| s.to_ascii_lowercase())
+                .collect(),
         }
     }
 }
@@ -295,7 +302,15 @@ fn make_app(path: &Path, info: InfoPlist, settings: &Settings) -> Option<App> {
     }
     let mut fields = vec![(Haystack::new(&title), 1.0)];
     let folded = fold(&title);
-    for alias in [&info.display_name, &info.name].into_iter().flatten() {
+    let id_name = info.identifier.as_deref().and_then(|id| {
+        id.rsplit('.').find(|segment| {
+            !settings
+                .ignored_id_segments
+                .contains(&segment.to_ascii_lowercase())
+        })
+    });
+    let aliases = [info.display_name.as_deref(), info.name.as_deref(), id_name];
+    for alias in aliases.into_iter().flatten() {
         if fold(alias) != folded && fields.iter().all(|(h, _)| h.folded() != fold(alias)) {
             fields.push((Haystack::new(alias), settings.keyword_weight));
         }
@@ -333,7 +348,39 @@ mod tests {
             max_depth: 2,
             kind: "Application".into(),
             keyword_weight: 0.8,
+            ignored_id_segments: HashSet::from(["app".to_owned()]),
         }
+    }
+
+    fn folded_fields(app: &App) -> Vec<&str> {
+        app.fields.iter().map(|(h, _)| h.folded()).collect()
+    }
+
+    #[test]
+    fn bundle_identifier_name_becomes_alias() {
+        let dir = tempfile::tempdir().unwrap();
+        bundle(dir.path(), "Contacts.app", "com.apple.AddressBook", None);
+        assert!(folded_fields(&scan(&settings(dir.path())).apps[0]).contains(&"addressbook"));
+    }
+
+    #[test]
+    fn generic_identifier_segments_are_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        bundle(dir.path(), "Chat.app", "com.example.chat.app", None);
+        assert_eq!(
+            folded_fields(&scan(&settings(dir.path())).apps[0]),
+            ["chat"]
+        );
+    }
+
+    #[test]
+    fn first_directory_wins_for_a_shared_bundle_id() {
+        let (first, second) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        bundle(first.path(), "Tool.app", "com.example.tool", None);
+        bundle(second.path(), "Tool Copy.app", "com.example.tool", None);
+        let mut s = settings(first.path());
+        s.directories.push(second.path().to_owned());
+        assert_eq!(scan(&s).titles().collect::<Vec<_>>(), ["Tool"]);
     }
 
     #[test]
@@ -369,7 +416,9 @@ mod tests {
             "com.microsoft.VSCode",
             Some("Visual Studio Code"),
         );
-        assert_eq!(scan(&settings(dir.path())).apps[0].fields.len(), 2);
+        assert!(
+            folded_fields(&scan(&settings(dir.path())).apps[0]).contains(&"visual studio code")
+        );
     }
 
     #[test]

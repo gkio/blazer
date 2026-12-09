@@ -140,6 +140,7 @@ pub struct AppsConfig {
     pub directories: Vec<String>,
     pub extra: Vec<String>,
     pub exclude: Vec<String>,
+    pub ignored_id_segments: Vec<String>,
     pub watch_debounce_ms: u64,
 }
 

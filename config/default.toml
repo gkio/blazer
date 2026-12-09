@@ -17,6 +17,8 @@ include_shift = true
 compact = true
 hide_on_blur = true
 reset_after_seconds = 90
+# Apply edits to this file this long after the last save.
+config_reload_debounce_ms = 300
 
 [appearance]
 # Geometry in points; text styles are NSFont.TextStyle names so text follows

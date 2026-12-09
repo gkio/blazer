@@ -93,6 +93,59 @@ impl Fixture {
     fn config_path(&self) -> PathBuf {
         self.root.path().join("config.toml")
     }
+
+    /// The engine shared and watching its config, with every event recorded.
+    fn watching(self) -> (tempfile::TempDir, Arc<Engine>, mpsc::Receiver<Event>) {
+        let (tx, rx) = mpsc::channel();
+        let engine = Arc::new(self.engine);
+        engine.set_listener(Some(Arc::new(Record(Mutex::new(tx)))));
+        engine.watch_config(Duration::from_millis(50)).unwrap();
+        (self.root, engine, rx)
+    }
+}
+
+#[derive(Debug)]
+enum Event {
+    Invalidated,
+    Outcome(Outcome),
+    ConfigChanged,
+}
+
+struct Record(Mutex<Sender<Event>>);
+
+impl Listener for Record {
+    fn invalidated(&self) {
+        let _ = self.0.lock().unwrap().send(Event::Invalidated);
+    }
+    fn outcome(&self, outcome: Outcome) {
+        let _ = self.0.lock().unwrap().send(Event::Outcome(outcome));
+    }
+    fn config_changed(&self) {
+        let _ = self.0.lock().unwrap().send(Event::ConfigChanged);
+    }
+}
+
+/// The first event matching `pred` within `limit`, skipping others.
+fn next_event(
+    rx: &mpsc::Receiver<Event>,
+    limit: Duration,
+    pred: impl Fn(&Event) -> bool,
+) -> Option<Event> {
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        let left = deadline.checked_duration_since(std::time::Instant::now())?;
+        match rx.recv_timeout(left) {
+            Ok(event) if pred(&event) => return Some(event),
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+    }
+}
+
+fn append(path: &Path, text: &str) {
+    let mut current = std::fs::read_to_string(path).unwrap();
+    current.push_str(text);
+    std::fs::write(path, current).unwrap();
 }
 
 fn make_bundle(dir: &Path, name: &str) {
@@ -453,4 +506,64 @@ fn stale_index_is_rescanned_when_file_events_are_missed() {
         assert!(std::time::Instant::now() < deadline, "Zed never appeared");
         std::thread::sleep(Duration::from_millis(50));
     }
+}
+
+#[test]
+fn saved_config_edits_apply_without_a_restart() {
+    let f = Fixture::new();
+    let config = f.config_path();
+    let (_root, engine, rx) = f.watching();
+    append(&config, "[search]\nmax_results = 1\n");
+    let changed = next_event(&rx, Duration::from_secs(10), |e| {
+        matches!(e, Event::ConfigChanged)
+    });
+    let shown: usize = engine
+        .query("a")
+        .sections
+        .iter()
+        .map(|s| s.items.len())
+        .sum();
+    assert!(
+        changed.is_some() && shown == 1,
+        "changed={changed:?} shown={shown}"
+    );
+}
+
+#[test]
+fn a_broken_config_keeps_the_last_good_one() {
+    let f = Fixture::new();
+    let config = f.config_path();
+    let (_root, engine, rx) = f.watching();
+    append(&config, "[search\n");
+    let reported = next_event(
+        &rx,
+        Duration::from_secs(10),
+        |e| matches!(e, Event::Outcome(o) if matches!(o.effects.as_slice(), [Effect::Toast { style: ToastStyle::Failure, .. }])),
+    );
+    assert!(reported.is_some() && !engine.query("arc").sections.is_empty());
+}
+
+#[test]
+fn assigning_a_hotkey_is_not_reported_as_an_external_change() {
+    let f = Fixture::new();
+    let key = f.key_of("Safari");
+    let (_root, engine, rx) = f.watching();
+    engine
+        .set_hotkey(&key, Some("hyper+s".parse().unwrap()))
+        .unwrap();
+    let changed = next_event(&rx, Duration::from_millis(800), |e| {
+        matches!(e, Event::ConfigChanged)
+    });
+    assert!(changed.is_none(), "{changed:?}");
+}
+
+#[test]
+fn dropping_the_engine_stops_its_watchers() {
+    let f = Fixture::new();
+    let apps = f.root.path().join("Applications");
+    let (_root, engine, rx) = f.watching();
+    drop(engine);
+    make_bundle(&apps, "Zed");
+    let event = next_event(&rx, Duration::from_millis(1500), |_| true);
+    assert!(event.is_none(), "{event:?}");
 }

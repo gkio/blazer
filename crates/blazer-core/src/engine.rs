@@ -5,12 +5,18 @@
 //! Ranking order: placement (pinned sections first), then match tier, then
 //! the weighted match score plus a bounded usage bonus, then the shorter
 //! matched text, then the item key so ties are deterministic.
+//!
+//! Everything derived from the configuration lives in a `Catalog` that is
+//! swapped whole when the config file changes; queries in flight keep the
+//! catalog they started with. Usage history outlives catalogs.
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, Weak};
+
+use arc_swap::ArcSwap;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config, ConfigError};
@@ -21,6 +27,7 @@ use crate::providers::{apps, calculator, scripts};
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
 use crate::shortcut::Shortcut;
+use crate::watch::{Watch, watch};
 
 const ASSIGN_HOTKEY: &str = "assign-hotkey";
 const REMOVE_HOTKEY: &str = "remove-hotkey";
@@ -45,6 +52,9 @@ pub enum EngineError {
 pub trait Listener: Send + Sync {
     fn invalidated(&self);
     fn outcome(&self, outcome: Outcome);
+    /// The user's config file changed and was applied: settings, hotkeys and
+    /// results may differ.
+    fn config_changed(&self) {}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,17 +64,65 @@ pub struct HotkeyBinding {
     pub shortcut: Shortcut,
 }
 
-/// Config-derived state that changes at runtime (hotkey assignments).
-struct State {
+/// Everything derived from one configuration. Replaced whole on change.
+struct Catalog {
     config: Config,
     hotkeys: HashMap<String, Shortcut>,
+    /// Shared between catalogs while the provider settings stay the same,
+    /// so an unrelated edit (a hotkey) doesn't re-index anything.
+    providers: Arc<Vec<Box<dyn Provider>>>,
 }
 
-impl State {
-    fn new(config: Config) -> Result<Self, ConfigError> {
+impl Catalog {
+    fn new(config: Config, providers: Arc<Vec<Box<dyn Provider>>>) -> Result<Self, ConfigError> {
         let hotkeys = config.hotkeys()?.into_iter().collect();
-        Ok(Self { config, hotkeys })
+        Ok(Self {
+            config,
+            hotkeys,
+            providers,
+        })
     }
+
+    fn route<'k>(&self, key: &'k str) -> Option<(&dyn Provider, &'k str)> {
+        let (prefix, id) = key.split_once(':')?;
+        let provider = self.providers.iter().find(|p| p.info().id == prefix)?;
+        Some((provider.as_ref(), id))
+    }
+
+    /// Title of the section a provider's pinned results go in.
+    fn pinned_title(&self, provider: usize) -> String {
+        if self.providers[provider].info().id == calculator::ID {
+            self.config.search.calculator_title.clone()
+        } else {
+            String::new()
+        }
+    }
+}
+
+fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provider>> {
+    let p = &config.providers;
+    let keyword_weight = config.ranking.keyword_weight;
+    vec![
+        Box::new(calculator::CalculatorProvider::new(&p.calculator)),
+        Box::new(apps::AppsProvider::new(
+            apps::Settings::from_config(&p.apps, keyword_weight),
+            p.apps.weight,
+            Freshness {
+                debounce: Duration::from_millis(p.apps.watch_debounce_ms),
+                max_age: Duration::from_secs(p.apps.rescan_after_seconds),
+            },
+            Arc::clone(host),
+        )),
+        Box::new(scripts::ScriptsProvider::new(
+            scripts::Settings::from_config(&p.scripts, keyword_weight),
+            p.scripts.weight,
+            Freshness {
+                debounce: Duration::from_millis(p.scripts.watch_debounce_ms),
+                max_age: Duration::from_secs(p.scripts.rescan_after_seconds),
+            },
+            Arc::clone(host),
+        )),
+    ]
 }
 
 /// Reused between queries so a keystroke allocates almost nothing.
@@ -87,6 +145,14 @@ impl Relay {
     }
 }
 
+impl Relay {
+    fn config_changed(&self) {
+        if let Some(l) = self.listener() {
+            l.config_changed();
+        }
+    }
+}
+
 impl Host for Relay {
     fn invalidated(&self) {
         if let Some(l) = self.listener() {
@@ -103,52 +169,27 @@ impl Host for Relay {
 
 pub struct Engine {
     config_path: PathBuf,
-    state: RwLock<State>,
-    providers: Vec<Box<dyn Provider>>,
-    /// Title of the section each provider's pinned results go in.
-    pinned_titles: Vec<Option<String>>,
+    catalog: ArcSwap<Catalog>,
+    /// The user's config text the catalog was built from (`None`: no file).
+    /// Locking it also serialises changes to the catalog.
+    applied: Mutex<Option<String>>,
     frecency: Frecency,
     scratch: Mutex<Scratch>,
     generation: AtomicU64,
     relay: Arc<Relay>,
+    host: Arc<dyn Host>,
+    config_watch: Mutex<Option<Watch>>,
 }
 
 impl Engine {
     /// Load the config at `config_path` (it may not exist) and index every
     /// provider. Usage history lives in `data_dir`.
     pub fn new(config_path: &Path, data_dir: &Path) -> Result<Self, EngineError> {
-        let config = Config::load(config_path)?;
+        let text = read_config(config_path)?;
+        let config = Config::from_overlay(text.as_deref(), &config_path.display().to_string())?;
         let relay = Arc::new(Relay::default());
         let host: Arc<dyn Host> = Arc::clone(&relay) as Arc<dyn Host>;
-        let p = &config.providers;
-        let keyword_weight = config.ranking.keyword_weight;
-        let providers: Vec<Box<dyn Provider>> = vec![
-            Box::new(calculator::CalculatorProvider::new(&p.calculator)),
-            Box::new(apps::AppsProvider::new(
-                apps::Settings::from_config(&p.apps, keyword_weight),
-                p.apps.weight,
-                Freshness {
-                    debounce: Duration::from_millis(p.apps.watch_debounce_ms),
-                    max_age: Duration::from_secs(p.apps.rescan_after_seconds),
-                },
-                Arc::clone(&host),
-            )),
-            Box::new(scripts::ScriptsProvider::new(
-                scripts::Settings::from_config(&p.scripts, keyword_weight),
-                p.scripts.weight,
-                Freshness {
-                    debounce: Duration::from_millis(p.scripts.watch_debounce_ms),
-                    max_age: Duration::from_secs(p.scripts.rescan_after_seconds),
-                },
-                host,
-            )),
-        ];
-        let pinned_titles = providers
-            .iter()
-            .map(|p| {
-                (p.info().id == calculator::ID).then(|| config.search.calculator_title.clone())
-            })
-            .collect();
+        let providers = Arc::new(build_providers(&config, &host));
         let r = &config.ranking;
         let frecency = Frecency::open(
             &data_dir.join(FRECENCY_FILE),
@@ -160,23 +201,81 @@ impl Engine {
         );
         Ok(Self {
             config_path: config_path.to_owned(),
-            state: RwLock::new(State::new(config)?),
-            providers,
-            pinned_titles,
+            catalog: ArcSwap::from_pointee(Catalog::new(config, providers)?),
+            applied: Mutex::new(text),
             frecency,
             scratch: Mutex::default(),
             generation: AtomicU64::new(0),
             relay,
+            host,
+            config_watch: Mutex::new(None),
         })
+    }
+
+    /// Apply edits to the user's config file as they are saved. A file that
+    /// fails to load keeps the last good configuration and is reported as a
+    /// failure outcome. Stops when the engine is dropped.
+    pub fn watch_config(self: &Arc<Self>, debounce: Duration) -> Result<(), EngineError> {
+        let Some(dir) = self.config_path.parent().map(Path::to_owned) else {
+            return Ok(()); // a bare file name: nothing to watch
+        };
+        std::fs::create_dir_all(&dir).map_err(|source| ConfigError::Write {
+            path: dir.clone(),
+            source,
+        })?;
+        let engine: Weak<Self> = Arc::downgrade(self);
+        let handle = watch(&[dir], debounce, move || {
+            let Some(engine) = engine.upgrade() else {
+                return;
+            };
+            match engine.reload() {
+                Ok(true) => engine.relay.config_changed(),
+                Ok(false) => {}
+                Err(e) => engine.relay.outcome(Outcome::stay(vec![Effect::Toast {
+                    style: ToastStyle::Failure,
+                    title: "Configuration not applied".into(),
+                    message: Some(e.to_string()),
+                }])),
+            }
+        })
+        .map_err(|e| ProviderError::Failed(format!("cannot watch the configuration: {e}")))?;
+        *self
+            .config_watch
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(handle);
+        Ok(())
+    }
+
+    /// Re-read the user's config; returns whether anything changed. On error
+    /// the current configuration stays in effect. Providers are rebuilt only
+    /// when their settings changed.
+    pub fn reload(&self) -> Result<bool, EngineError> {
+        let mut applied = self.applied.lock().unwrap_or_else(PoisonError::into_inner);
+        let text = read_config(&self.config_path)?;
+        if text == *applied {
+            return Ok(false);
+        }
+        let config =
+            Config::from_overlay(text.as_deref(), &self.config_path.display().to_string())?;
+        let current = self.catalog.load();
+        let providers = if config.providers == current.config.providers
+            // Did the configured value change? Exact, not approximate.
+            && config.ranking.keyword_weight.to_bits()
+                == current.config.ranking.keyword_weight.to_bits()
+        {
+            Arc::clone(&current.providers)
+        } else {
+            Arc::new(build_providers(&config, &self.host))
+        };
+        self.catalog
+            .store(Arc::new(Catalog::new(config, providers)?));
+        *applied = text;
+        Ok(true)
     }
 
     /// Read the current configuration.
     pub fn with_config<R>(&self, f: impl FnOnce(&Config) -> R) -> R {
-        f(&self
-            .state
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .config)
+        f(&self.catalog.load().config)
     }
 
     pub fn set_listener(&self, listener: Option<Arc<dyn Listener>>) {
@@ -194,9 +293,9 @@ impl Engine {
                 sections: Vec::new(),
             };
         }
+        let catalog = self.catalog.load();
         let snapshots: Vec<Arc<dyn Snapshot>> =
-            self.providers.iter().map(|p| p.snapshot()).collect();
-        let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
+            catalog.providers.iter().map(|p| p.snapshot()).collect();
         let mut scratch = self.scratch.lock().unwrap_or_else(PoisonError::into_inner);
         let Scratch { matcher, hits } = &mut *scratch;
         hits.clear();
@@ -210,8 +309,8 @@ impl Engine {
                 },
             );
         }
-        self.rank(hits, &snapshots, &state.config);
-        let sections = self.materialise(hits.drain(..), &snapshots, &state);
+        self.rank(hits, &snapshots, &catalog);
+        let sections = Self::materialise(hits.drain(..), &snapshots, &catalog);
         ResultSet {
             generation,
             sections,
@@ -220,19 +319,15 @@ impl Engine {
 
     /// Actions for `key`, primary first; empty if the item is unknown.
     pub fn actions(&self, key: &str) -> Vec<Action> {
-        let Some((provider, id)) = self.route(key) else {
+        let catalog = self.catalog.load();
+        let Some((provider, id)) = catalog.route(key) else {
             return Vec::new();
         };
         let Some(mut actions) = provider.actions(id) else {
             return Vec::new();
         };
         if provider.info().hotkey_action.is_some() {
-            let bound = self
-                .state
-                .read()
-                .unwrap_or_else(PoisonError::into_inner)
-                .hotkeys
-                .contains_key(key);
+            let bound = catalog.hotkeys.contains_key(key);
             let title = if bound {
                 "Change Hotkey"
             } else {
@@ -257,7 +352,8 @@ impl Engine {
         action: &str,
         arguments: &[String],
     ) -> Result<Outcome, EngineError> {
-        let (provider, id) = self
+        let catalog = self.catalog.load();
+        let (provider, id) = catalog
             .route(key)
             .ok_or_else(|| EngineError::UnknownItem(key.to_owned()))?;
         match action {
@@ -294,12 +390,12 @@ impl Engine {
 
     /// Item hotkeys to register globally.
     pub fn hotkeys(&self) -> Vec<HotkeyBinding> {
-        let state = self.state.read().unwrap_or_else(PoisonError::into_inner);
-        let mut bindings: Vec<_> = state
+        let catalog = self.catalog.load();
+        let mut bindings: Vec<_> = catalog
             .hotkeys
             .iter()
             .filter_map(|(key, &shortcut)| {
-                let action = self.route(key)?.0.info().hotkey_action?;
+                let action = catalog.route(key)?.0.info().hotkey_action?;
                 Some(HotkeyBinding {
                     key: key.clone(),
                     action_id: action.to_owned(),
@@ -314,7 +410,9 @@ impl Engine {
     /// Bind (or with `None`, unbind) a global hotkey to `key`, persisting it
     /// in the user's config.
     pub fn set_hotkey(&self, key: &str, shortcut: Option<Shortcut>) -> Result<(), EngineError> {
-        let (provider, _) = self
+        let mut applied = self.applied.lock().unwrap_or_else(PoisonError::into_inner);
+        let catalog = self.catalog.load_full();
+        let (provider, _) = catalog
             .route(key)
             .ok_or_else(|| EngineError::UnknownItem(key.to_owned()))?;
         if provider.info().hotkey_action.is_none() {
@@ -322,14 +420,13 @@ impl Engine {
                 key: key.to_owned(),
             });
         }
-        let mut state = self.state.write().unwrap_or_else(PoisonError::into_inner);
         if let Some(shortcut) = shortcut {
-            if state.config.launcher_shortcut()? == Some(shortcut) {
+            if catalog.config.launcher_shortcut()? == Some(shortcut) {
                 return Err(EngineError::ShortcutTaken {
                     key: LAUNCHER.into(),
                 });
             }
-            if let Some((owner, _)) = state
+            if let Some((owner, _)) = catalog
                 .hotkeys
                 .iter()
                 .find(|(k, s)| **s == shortcut && *k != key)
@@ -338,22 +435,25 @@ impl Engine {
             }
         }
         config::write_hotkey(&self.config_path, key, shortcut)?;
-        *state = State::new(Config::load(&self.config_path)?)?;
+        // Our own write: apply it here so the config watcher sees nothing new.
+        let text = read_config(&self.config_path)?;
+        let config =
+            Config::from_overlay(text.as_deref(), &self.config_path.display().to_string())?;
+        self.catalog.store(Arc::new(Catalog::new(
+            config,
+            Arc::clone(&catalog.providers),
+        )?));
+        *applied = text;
         Ok(())
     }
 
-    fn route<'k>(&self, key: &'k str) -> Option<(&dyn Provider, &'k str)> {
-        let (prefix, id) = key.split_once(':')?;
-        let provider = self.providers.iter().find(|p| p.info().id == prefix)?;
-        Some((provider.as_ref(), id))
-    }
-
     /// Score every hit, then keep the best `max_results` in order.
-    fn rank(&self, hits: &mut Vec<Hit>, snapshots: &[Arc<dyn Snapshot>], config: &Config) {
+    fn rank(&self, hits: &mut Vec<Hit>, snapshots: &[Arc<dyn Snapshot>], catalog: &Catalog) {
+        let config = &catalog.config;
         let usage = self.frecency.view(unix_now());
         let usage_weight = config.ranking.frecency_weight;
         for hit in hits.iter_mut() {
-            let info = self.providers[hit.provider].info();
+            let info = catalog.providers[hit.provider].info();
             let bonus = if info.ephemeral || usage.is_empty() {
                 0.0
             } else {
@@ -380,10 +480,9 @@ impl Engine {
     /// Resolve ranked hits into sections: each provider's pinned results in
     /// their own section, then one section for everything ranked.
     fn materialise(
-        &self,
         hits: impl Iterator<Item = Hit>,
         snapshots: &[Arc<dyn Snapshot>],
-        state: &State,
+        catalog: &Catalog,
     ) -> Vec<Section> {
         let mut sections: Vec<(Option<usize>, Section)> = Vec::new();
         for hit in hits {
@@ -392,14 +491,14 @@ impl Engine {
                 HitSource::Ready(item) => Some(*item),
             };
             let Some(mut item) = item else { continue };
-            if let Some(&shortcut) = state.hotkeys.get(&item.key) {
+            if let Some(&shortcut) = catalog.hotkeys.get(&item.key) {
                 item.accessories.push(Accessory::Hotkey { shortcut });
             }
             let id = matches!(hit.placement, Placement::Pinned(_)).then_some(hit.provider);
             if sections.last().is_none_or(|(last, _)| *last != id) {
                 let title = match id {
-                    Some(provider) => self.pinned_titles[provider].clone().unwrap_or_default(),
-                    None => state.config.search.results_title.clone(),
+                    Some(provider) => catalog.pinned_title(provider),
+                    None => catalog.config.search.results_title.clone(),
                 };
                 sections.push((
                     id,
@@ -421,6 +520,18 @@ fn hit_key<'a>(hit: &'a Hit, snapshots: &'a [Arc<dyn Snapshot>]) -> &'a str {
     match &hit.source {
         HitSource::Lazy(local) => snapshots[hit.provider].key(*local),
         HitSource::Ready(item) => &item.key,
+    }
+}
+
+/// The user's config text, or `None` when there is no file.
+fn read_config(path: &Path) -> Result<Option<String>, ConfigError> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(ConfigError::Read {
+            path: path.to_owned(),
+            source,
+        }),
     }
 }
 

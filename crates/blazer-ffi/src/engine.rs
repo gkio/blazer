@@ -4,6 +4,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::convert;
 use crate::results::ResultSet;
@@ -16,6 +17,9 @@ pub trait EngineListener: Send + Sync {
     fn invalidated(&self);
     /// Result of work that finished after `activate` returned.
     fn outcome(&self, outcome: Outcome);
+    /// The user's config file changed and was applied: re-read settings and
+    /// hotkeys.
+    fn config_changed(&self);
 }
 
 /// Adapts the shell's listener to the core's.
@@ -29,10 +33,14 @@ impl blazer_core::Listener for Forward {
     fn outcome(&self, outcome: blazer_core::model::Outcome) {
         self.0.outcome(outcome.into());
     }
+
+    fn config_changed(&self) {
+        self.0.config_changed();
+    }
 }
 
 #[derive(uniffi::Object)]
-pub struct Engine(blazer_core::Engine);
+pub struct Engine(Arc<blazer_core::Engine>);
 
 #[uniffi::export]
 impl Engine {
@@ -40,8 +48,19 @@ impl Engine {
     /// history and caches live.
     #[uniffi::constructor]
     pub fn new(config_path: String, data_dir: String) -> Result<Arc<Self>, EngineError> {
-        let engine = blazer_core::Engine::new(Path::new(&config_path), Path::new(&data_dir))?;
+        let engine = Arc::new(blazer_core::Engine::new(
+            Path::new(&config_path),
+            Path::new(&data_dir),
+        )?);
+        let debounce = engine.with_config(|c| c.behavior.config_reload_debounce_ms);
+        engine.watch_config(Duration::from_millis(debounce))?;
         Ok(Arc::new(Self(engine)))
+    }
+
+    /// Re-read the user's config now; returns whether it changed. On error the
+    /// current configuration stays in effect.
+    pub fn reload(&self) -> Result<bool, EngineError> {
+        Ok(self.0.reload()?)
     }
 
     pub fn settings(&self) -> Result<Settings, EngineError> {

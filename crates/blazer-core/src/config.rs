@@ -47,7 +47,7 @@ pub enum ConfigError {
     },
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub launcher_shortcut: Option<String>,
@@ -62,7 +62,7 @@ pub struct Config {
     pub hotkeys: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HyperKeyConfig {
     pub enabled: bool,
@@ -71,15 +71,16 @@ pub struct HyperKeyConfig {
     pub include_shift: bool,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BehaviorConfig {
     pub compact: bool,
     pub hide_on_blur: bool,
     pub reset_after_seconds: u32,
+    pub config_reload_debounce_ms: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppearanceConfig {
     pub glass_style: String,
@@ -105,7 +106,7 @@ pub struct AppearanceConfig {
     pub hud_bottom_ratio: f64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SearchConfig {
     pub max_results: usize,
@@ -113,7 +114,7 @@ pub struct SearchConfig {
     pub calculator_title: String,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RankingConfig {
     pub frecency_weight: f32,
@@ -123,7 +124,7 @@ pub struct RankingConfig {
     pub keyword_weight: f32,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProvidersConfig {
     pub apps: AppsConfig,
@@ -131,7 +132,7 @@ pub struct ProvidersConfig {
     pub scripts: ScriptsConfig,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppsConfig {
     pub weight: f32,
@@ -145,7 +146,7 @@ pub struct AppsConfig {
     pub rescan_after_seconds: u64,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalculatorConfig {
     pub weight: f32,
@@ -155,7 +156,7 @@ pub struct CalculatorConfig {
     pub aliases: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScriptsConfig {
     pub weight: f32,

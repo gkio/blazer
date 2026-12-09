@@ -59,37 +59,65 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return try Engine(configPath: paths.configFile.path, dataDir: paths.dataDirectory.path)
     }
 
+    /// Connects the engine once; everything derived from settings is built
+    /// by `applySettings`, which runs again whenever the config changes.
     private func wire(_ engine: Engine) throws {
-        let settings = try engine.settings()
-        let performer = EffectPerformer(theme: settings.appearance)
-        let launcher = LauncherController(engine: engine, settings: settings, performer: performer)
-        launcher.onHotkeysChanged = { [weak self] in self?.registerHotkeys() }
-        launcher.onRecordingChanged = { [weak self] recording in self?.hotkeys.isEnabled = !recording }
-
-        engine.setListener(listener: EngineEvents(
-            invalidated: { [weak launcher] in launcher?.refresh() },
-            outcome: { [weak launcher] outcome in launcher?.handle(outcome) }
-        ))
-
         self.engine = engine
-        self.launcher = launcher
+        engine.setListener(listener: EngineEvents(
+            invalidated: { [weak self] in self?.launcher?.refresh() },
+            outcome: { [weak self] outcome in self?.launcher?.handle(outcome) },
+            configChanged: { [weak self] in self?.applySettings() }
+        ))
         statusItem = StatusItemController(
             configFile: paths.configFile,
-            onOpen: { [weak launcher] in launcher?.show() },
+            onOpen: { [weak self] in self?.launcher?.show() },
             onReload: { [weak self] in self?.reload() }
         )
-        registerHotkeys()
-        startHyperKey(settings.hyperKey)
+        try applySettings(from: engine)
         application(NSApp, open: pendingURLs)
         pendingURLs = []
     }
 
-    private func reload() {
+    private func applySettings() {
+        guard let engine else { return }
+        do {
+            try applySettings(from: engine)
+        } catch {
+            log.error("settings not applied: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Rebuilds the launcher, hotkeys and Hyper Key from the current settings.
+    private func applySettings(from engine: Engine) throws {
+        let settings = try engine.settings()
+        launcher?.close()
+        let launcher = LauncherController(
+            engine: engine,
+            settings: settings,
+            performer: EffectPerformer(theme: settings.appearance)
+        )
+        launcher.onHotkeysChanged = { [weak self] in self?.registerHotkeys() }
+        launcher.onRecordingChanged = { [weak self] recording in self?.hotkeys.isEnabled = !recording }
+        self.launcher = launcher
+        registerHotkeys()
         hyperKey?.stop()
         hyperKey = nil
-        launcher?.close()
-        launcher = nil
-        Task { await start() }
+        startHyperKey(settings.hyperKey)
+    }
+
+    /// "Reload Configuration": same in-place path as saving the file. A file
+    /// that fails to load leaves the current configuration in effect.
+    private func reload() {
+        guard let engine else { return }
+        do {
+            _ = try engine.reload()
+            applySettings()
+        } catch {
+            launcher?.handle(Outcome(
+                effects: [.toast(style: .failure, title: String(localized: "Configuration not applied"), message: error.localizedDescription)],
+                dismiss: false
+            ))
+        }
     }
 
     private func registerHotkeys() {
@@ -127,13 +155,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 private final class EngineEvents: EngineListener {
     private let onInvalidated: @MainActor @Sendable () -> Void
     private let onOutcome: @MainActor @Sendable (Outcome) -> Void
+    private let onConfigChanged: @MainActor @Sendable () -> Void
 
     init(
         invalidated: @escaping @MainActor @Sendable () -> Void,
-        outcome: @escaping @MainActor @Sendable (Outcome) -> Void
+        outcome: @escaping @MainActor @Sendable (Outcome) -> Void,
+        configChanged: @escaping @MainActor @Sendable () -> Void
     ) {
         onInvalidated = invalidated
         onOutcome = outcome
+        onConfigChanged = configChanged
     }
 
     nonisolated func invalidated() {
@@ -142,5 +173,9 @@ private final class EngineEvents: EngineListener {
 
     nonisolated func outcome(outcome: Outcome) {
         Task { @MainActor in onOutcome(outcome) }
+    }
+
+    nonisolated func configChanged() {
+        Task { @MainActor in onConfigChanged() }
     }
 }

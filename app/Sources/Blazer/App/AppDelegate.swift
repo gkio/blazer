@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: StatusItemController?
     private let hotkeys = HotkeyCenter()
     private var hyperKey: HyperKey?
+    private var clipboard: ClipboardWatcher?
 
     /// Deep links received before the engine is ready.
     private var pendingURLs: [URL] = []
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// by `applySettings`, which runs again whenever the config changes.
     private func wire(_ engine: Engine) throws {
         self.engine = engine
+        clipboard = ClipboardWatcher(engine: engine)
         engine.setListener(listener: EngineEvents(
             invalidated: { [weak self] in self?.launcher?.refresh() },
             outcome: { [weak self] outcome in self?.launcher?.handle(outcome) },
@@ -98,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         launcher.onHotkeysChanged = { [weak self] in self?.registerHotkeys() }
         launcher.onRecordingChanged = { [weak self] recording in self?.hotkeys.isEnabled = !recording }
+        launcher.onWillShowContent = { [weak self] in self?.clipboard?.trigger() }
         self.launcher = launcher
         registerHotkeys()
         hyperKey?.stop()

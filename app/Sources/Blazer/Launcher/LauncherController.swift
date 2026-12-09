@@ -1,29 +1,42 @@
 import AppKit
 import BlazerCore
+import BlazerUI
 import Carbon.HIToolbox
 
-/// Owns the launcher window and turns input into engine calls.
+/// The launcher's container: owns engine state and turns input into engine
+/// calls; `LauncherView` (BlazerUI) only draws what it is given.
 ///
 /// Flow: keystroke → `Engine.query` (synchronous, microseconds) → list →
 /// selection → `Engine.activate` → `Outcome` → effects. The controller only
-/// handles effects that concern the launcher itself (query, recording); the
-/// rest go to the `EffectPerformer`.
+/// handles effects that concern the launcher itself (query, scope,
+/// recording); the rest go to the `EffectPerformer`.
 final class LauncherController: NSObject {
     var onHotkeysChanged: (() -> Void)?
     var onRecordingChanged: ((Bool) -> Void)?
+    /// The launcher opened or entered a view: moments when the clipboard may
+    /// hold something new.
+    var onWillShowContent: (() -> Void)?
 
     private let engine: Engine
     private let settings: Settings
     private let performer: EffectPerformer
-    private let panel: LauncherPanel
-    private let searchBar: SearchBar
-    private let list: ResultsList
-    private let separator = NSBox()
-    private var generation: UInt64 = 0
-    private var hiddenAt: ContinuousClock.Instant?
+    private let style: LauncherStyle
+    private let view: LauncherView
+    private let window: LauncherWindow
+    private let icons = IconCache()
+    private lazy var windows = WindowArranger(engine: engine)
+    private var results: EngineResults
     private var recorder: HotkeyRecorder?
     /// Set while the list shows one provider's items (Clipboard History...).
-    private var scope: (id: String, placeholder: String)?
+    private var scope: (id: String, placeholder: String, layout: LauncherView.Layout)?
+    /// The list was opened with ↓ on an empty field (compact mode).
+    private var expandedByArrow = false
+    /// Hides on a click anywhere else; installed only while visible.
+    private var outsideClicks: Any?
+    /// The item whose arguments the search field shows.
+    private var argumentsKey: String?
+    /// What the shown results answer.
+    private var shownQuery: QueryIdentity?
 
     private var theme: Appearance { settings.appearance }
 
@@ -31,82 +44,105 @@ final class LauncherController: NSObject {
         self.engine = engine
         self.settings = settings
         self.performer = performer
-        let theme = settings.appearance
-        searchBar = SearchBar(theme: theme)
-        list = ResultsList(theme: theme, icons: IconCache())
-        separator.boxType = .separator
-        let root = NSView()
-        panel = LauncherPanel(theme: theme, content: root)
+        style = LauncherStyle(settings.appearance)
+        view = LauncherView(style: style)
+        window = LauncherWindow(content: view)
+        results = EngineResults(engine.query(text: ""), icons: icons, hyperGlyph: settings.appearance.hyperGlyph)
         super.init()
 
-        root.addSubview(searchBar)
-        root.addSubview(separator)
-        root.addSubview(list.scrollView)
-        layout(in: root)
-
-        panel.delegate = self
-        panel.keyEquivalentHandler = { [weak self] in self?.handleKeyEquivalent($0) ?? false }
-        searchBar.field.delegate = self
-        list.onDoubleClick = { [weak self] item in self?.activate(key: item.key, actionId: nil) }
-        apply(engine.query(text: ""))
+        window.delegate = self
+        window.keyEquivalentHandler = { [weak self] in self?.handleKeyEquivalent($0) ?? false }
+        view.searchField.field.delegate = self
+        for results in [view.list, view.grid] as [ResultCollection] {
+            results.onActivate = { [weak self] _ in self?.activateSelection() }
+            results.onSelectionChanged = { [weak self] index in self?.selectionChanged(index) }
+            results.menuForRow = { [weak self] index in self?.actionsMenu(index: index) }
+        }
+        view.searchField.onSubmit = { [weak self] in self?.activateSelection() }
+        view.searchField.onBack = { [weak self] in self?.leaveScope() }
+        display(results)
     }
 
     // MARK: - Window
 
-    var isVisible: Bool { panel.isVisible }
+    var isVisible: Bool { window.isVisible }
 
     func toggle() {
         isVisible ? hide() : show()
     }
 
+    /// The window and its views stay alive between shows, already reset when
+    /// they were hidden: showing is a query, a frame and orderFront.
     func show() {
-        if let hiddenAt, ContinuousClock.now - hiddenAt > .seconds(Int(settings.behavior.resetAfterSeconds)) {
-            leaveScope()
-            setQuery("")
-        } else {
-            refresh()
+        onWillShowContent?()
+        FrameTiming.measure("Show") {
+            refresh() // the index may have changed while hidden
+            position()
+            window.makeKeyAndOrderFront(nil)
+            window.makeFirstResponder(view.searchField.field)
+            view.searchField.field.currentEditor()?.selectAll(nil)
         }
-        position()
-        panel.makeKeyAndOrderFront(nil)
-        panel.makeFirstResponder(searchBar.field)
-        searchBar.field.currentEditor()?.selectAll(nil)
+        watchOutsideClicks()
     }
 
     func hide() {
-        guard panel.isVisible else { return }
+        guard window.isVisible else { return }
         cancelRecording()
-        panel.orderOut(nil)
-        hiddenAt = .now
+        window.orderOut(nil)
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
+        reset()
+    }
+
+    /// Every close starts the next open fresh, as in Spotlight: root search,
+    /// empty query, no arguments. Done while hidden, so it is never seen.
+    private func reset() {
+        expandedByArrow = false
+        showArguments(of: nil)
+        if scope != nil { leaveScope() } else { setQuery("") }
+    }
+
+    /// Clicks that don't take key status from the panel (menu bar, Dock, the
+    /// app it floats over) still close it, as in Spotlight. A global monitor
+    /// sees only events for other apps, so clicks in the launcher pass.
+    private func watchOutsideClicks() {
+        guard settings.behavior.hideOnBlur, outsideClicks == nil else { return }
+        outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hide() }
+        }
     }
 
     /// Opens the launcher with `text` as the query.
     func search(_ text: String) {
         show()
         setQuery(text)
-        searchBar.field.currentEditor()?.moveToEndOfDocument(nil)
+        view.searchField.field.currentEditor()?.moveToEndOfDocument(nil)
     }
 
     func close() {
         hide()
-        panel.close()
+        window.close()
     }
 
     /// Re-runs the current query (index changed, hotkey assigned, ...).
     func refresh() {
-        let text = searchBar.field.stringValue
+        let text = view.searchField.text
         apply(scope.map { engine.queryScope(scope: $0.id, text: text) } ?? engine.query(text: text))
     }
 
-    private func enterScope(_ id: String, placeholder: String) {
-        scope = (id, placeholder)
-        searchBar.setPlaceholder(placeholder)
+    private func enterScope(_ id: String, placeholder: String, layout: ScopeLayout) {
+        onWillShowContent?()
+        scope = (id, placeholder, LauncherView.Layout(layout))
+        view.searchField.setScoped(true)
+        view.searchField.setPlaceholder(placeholder)
         setQuery("")
     }
 
     private func leaveScope() {
         guard scope != nil else { return }
         scope = nil
-        searchBar.setPlaceholder(nil)
+        view.searchField.setScoped(false)
+        view.searchField.setPlaceholder(nil)
         setQuery("")
     }
 
@@ -114,91 +150,92 @@ final class LauncherController: NSObject {
     private func position() {
         guard let screen = NSScreen.withMouse ?? NSScreen.main else { return }
         let visible = screen.visibleFrame
-        let height = targetHeight
+        let (width, height) = (style.width, view.preferredHeight)
         let top = visible.maxY - visible.height * theme.windowTopRatio
-        panel.setFrame(
-            NSRect(x: visible.midX - theme.windowWidth / 2, y: top - height, width: theme.windowWidth, height: height),
-            display: false
-        )
+        window.setFrame(NSRect(x: visible.midX - width / 2, y: top - height, width: width, height: height), display: false)
     }
 
     /// Compact mode shows only the search bar until there is something to
     /// list; then the window grows to fit the rows, up to `maxVisibleRows`.
-    private var targetHeight: CGFloat {
-        let collapsed = list.isEmpty
-            || (settings.behavior.compact && scope == nil && searchBar.field.stringValue.isEmpty)
-        guard !collapsed else { return theme.searchBarHeight }
-        return theme.searchBarHeight + list.contentHeight(limit: Int(theme.maxVisibleRows))
+    /// Only the root collapses; a view (Clipboard History...) stays open
+    /// and shows its items or "No Results", so it never jumps while loading.
+    private var isCollapsed: Bool {
+        guard scope == nil else { return false }
+        return results.count == 0 || (settings.behavior.compact && view.searchField.text.isEmpty && !expandedByArrow)
     }
 
+    /// Opening or closing the list animates; a different row count while
+    /// typing resizes in the same frame as the new rows, so nothing flashes.
     private func resize() {
-        let height = targetHeight
-        var frame = panel.frame
-        guard frame.height != height else { return }
-        frame.origin.y += frame.height - height // keep the top edge fixed
-        frame.size.height = height
-        let expanded = height > theme.searchBarHeight
-        list.scrollView.isHidden = !expanded
-        separator.isHidden = !expanded
-        guard panel.isVisible, theme.animationSeconds > 0,
-              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            panel.setFrame(frame, display: true)
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = theme.animationSeconds
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            panel.animator().setFrame(frame, display: true)
-        }
-    }
-
-    private func layout(in root: NSView) {
-        for view in [searchBar, separator, list.scrollView] {
-            view.translatesAutoresizingMaskIntoConstraints = false
-        }
-        let inset = theme.searchPaddingX
-        NSLayoutConstraint.activate([
-            searchBar.topAnchor.constraint(equalTo: root.topAnchor),
-            searchBar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            searchBar.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            searchBar.heightAnchor.constraint(equalToConstant: theme.searchBarHeight),
-            separator.topAnchor.constraint(equalTo: searchBar.bottomAnchor),
-            separator.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: inset),
-            separator.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -inset),
-            list.scrollView.topAnchor.constraint(equalTo: separator.bottomAnchor),
-            list.scrollView.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            list.scrollView.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            list.scrollView.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-        ])
+        let expanding = isCollapsed == view.isExpanded
+        view.setExpanded(!isCollapsed)
+        window.setHeight(view.preferredHeight, animated: expanding && style.animates, duration: style.animationSeconds)
     }
 
     // MARK: - Query
 
     private func setQuery(_ text: String) {
-        searchBar.field.stringValue = text
+        view.searchField.text = text
         refresh()
     }
 
-    private func apply(_ results: ResultSet) {
-        guard results.generation() >= generation else { return } // a newer set is already shown
-        generation = results.generation()
-        list.show(results)
+    private func apply(_ set: ResultSet) {
+        guard set.generation() > results.generation else { return } // same or newer set already shown
+        display(EngineResults(set, icons: icons, hyperGlyph: theme.hyperGlyph))
+    }
+
+    private func display(_ results: EngineResults) {
+        // The same query answered again (the index or clipboard changed in
+        // the background) keeps the selected item, so the list doesn't jump.
+        let query = QueryIdentity(scope: scope?.id, text: view.searchField.text)
+        let keep = query == shownQuery ? selectedItem?.key : nil
+        shownQuery = query
+        self.results = results
+        if view.searchField.text.isEmpty { expandedByArrow = expandedByArrow && results.count > 0 }
+        view.layout = layout
+        view.results.show(results)
+        if let keep, let index = results.index(ofKey: keep), index > 0 { _ = view.results.select(row: index) }
+        // The table doesn't report a selection that stays on row 0, but the
+        // item there may be a new one.
+        selectionChanged(view.results.selectedIndex)
         resize()
+    }
+
+    /// The engine decides how a scope presents its items; the root is a list.
+    private var layout: LauncherView.Layout { scope?.layout ?? .list }
+
+    private func selectionChanged(_ index: Int?) {
+        showArguments(of: index)
+        if view.layout == .listWithPreview { view.preview.show(index.flatMap(results.preview(at:))) }
+    }
+
+    /// The selected item's arguments as pills; a different item starts empty.
+    private func showArguments(of index: Int?) {
+        let item = index.flatMap(results.item(at:))
+        guard item?.key != argumentsKey || item == nil else { return }
+        argumentsKey = item?.key
+        view.searchField.showArguments([], icon: nil)
+        guard let item, let index, !item.arguments.isEmpty else { return }
+        view.searchField.showArguments(item.arguments.map(ArgumentInput.init), icon: results.icon(at: index))
     }
 
     // MARK: - Activation
 
+    /// Runs the selected item with its arguments, or focuses the first
+    /// required argument that is still empty.
     private func activateSelection() {
-        guard let item = list.selectedItem else { return }
-        activate(key: item.key, actionId: nil)
+        guard let item = selectedItem, !view.searchField.focusMissingArgument() else { return }
+        activate(key: item.key, actionId: nil, arguments: view.searchField.argumentValues)
     }
+
+    private var selectedItem: Item? { view.results.selectedIndex.flatMap(results.item(at:)) }
 
     /// Runs `actionId` (or the primary action) on `key`; also used by hotkeys
     /// while the window is hidden.
-    func activate(key: String, actionId: String?) {
+    func activate(key: String, actionId: String?, arguments: [String] = []) {
         guard let actionId = actionId ?? engine.actions(key: key).first?.id else { return }
         do {
-            handle(try engine.activate(key: key, actionId: actionId, arguments: []))
+            handle(try engine.activate(key: key, actionId: actionId, arguments: arguments))
         } catch {
             performer.perform(.toast(style: .failure, title: String(localized: "Failed"), message: error.localizedDescription))
         }
@@ -211,13 +248,15 @@ final class LauncherController: NSObject {
         for effect in outcome.effects {
             switch effect {
             case let .setQuery(text):
-                show()
+                if !window.isVisible { show() }
                 setQuery(text)
             case let .recordHotkey(key):
                 startRecording(for: key)
-            case let .enterScope(id, _, placeholder):
-                show()
-                enterScope(id, placeholder: placeholder)
+            case let .enterScope(id, _, placeholder, layout):
+                if !window.isVisible { show() }
+                enterScope(id, placeholder: placeholder, layout: layout)
+            case let .arrangeWindow(action):
+                windows.arrange(action)
             case let .confirm(key, actionId, itemTitle, actionTitle):
                 confirm(key: key, actionId: actionId, itemTitle: itemTitle, actionTitle: actionTitle)
             default:
@@ -226,7 +265,6 @@ final class LauncherController: NSObject {
         }
     }
 
-    /// The item's actions as a native menu at the selected row (⌘K).
     /// Asks before running an action the provider marked as needing consent.
     private func confirm(key: String, actionId: String, itemTitle: String, actionTitle: String) {
         let alert = NSAlert()
@@ -238,9 +276,9 @@ final class LauncherController: NSObject {
         activate(key: key, actionId: actionId)
     }
 
-    private func showActions() {
-        guard let item = list.selectedItem, let content = panel.contentView,
-              let row = list.selectedRowRect(in: content) else { return }
+    /// The item's actions as a native menu: ⌘K at the selected row, or a right-click.
+    private func actionsMenu(index: Int) -> NSMenu? {
+        guard let item = results.item(at: index) else { return nil }
         let menu = NSMenu()
         for action in engine.actions(key: item.key) {
             let menuItem = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
@@ -253,7 +291,13 @@ final class LauncherController: NSObject {
             }
             menu.addItem(menuItem)
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: row.maxX - theme.searchPaddingX, y: row.minY), in: content)
+        return menu
+    }
+
+    private func showActions() {
+        guard let index = view.results.selectedIndex, let menu = actionsMenu(index: index),
+              let row = view.results.selectedRowRect(in: view) else { return }
+        menu.popUp(positioning: nil, at: NSPoint(x: row.maxX - style.paddingX, y: row.minY), in: view)
     }
 
     @objc private func menuAction(_ sender: NSMenuItem) {
@@ -261,26 +305,36 @@ final class LauncherController: NSObject {
         activate(key: ref.key, actionId: ref.actionId)
     }
 
-    /// ⌘K opens the actions; other key equivalents run matching actions.
+    /// ⌘K opens the actions; ⌘1…⌘9 open that row; other key equivalents
+    /// run matching actions.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if modifiers == .command, event.keyCode == kVK_ANSI_K {
             showActions()
             return true
         }
-        guard let item = list.selectedItem else { return false }
+        if modifiers == .command, let number = Self.digitKeys.firstIndex(of: Int(event.keyCode)) {
+            // Selecting first shows the row's arguments, so a missing one gets focus.
+            if view.results.select(row: number) { activateSelection() }
+            return true
+        }
+        guard let item = selectedItem else { return false }
         let pressed = Shortcut(keyCode: event.keyCode, modifiers: Modifiers(flags: modifiers))
         guard let action = engine.actions(key: item.key).first(where: { $0.shortcut == pressed }) else { return false }
         activate(key: item.key, actionId: action.id)
         return true
     }
 
+    /// Digit keys 1…9 by position, so ⌘-numbers work on every layout.
+    private static let digitKeys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
+        .prefix(ResultList.numberedRows)
+
     // MARK: - Hotkey recording
 
     private func startRecording(for key: String) {
         show()
-        searchBar.setPlaceholder(String(localized: "Press a shortcut, or Esc to cancel"))
-        searchBar.field.stringValue = ""
+        view.searchField.setPlaceholder(String(localized: "Press a shortcut, or Esc to cancel"))
+        view.searchField.text = ""
         onRecordingChanged?(true)
         recorder = HotkeyRecorder { [weak self] shortcut in
             self?.finishRecording(key: key, shortcut: shortcut)
@@ -304,7 +358,7 @@ final class LauncherController: NSObject {
     private func cancelRecording() {
         guard recorder != nil else { return }
         recorder = nil
-        searchBar.setPlaceholder(nil)
+        view.searchField.setPlaceholder(scope?.placeholder)
         onRecordingChanged?(false)
     }
 }
@@ -326,7 +380,7 @@ extension LauncherController: NSWindowDelegate {
 
 extension LauncherController: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
-        refresh()
+        FrameTiming.measure("Keystroke") { refresh() }
     }
 
     /// Navigation keys arrive as text-system commands, which also covers the
@@ -334,16 +388,28 @@ extension LauncherController: NSTextFieldDelegate {
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
-            list.moveSelection(by: 1)
-            if targetHeight == theme.searchBarHeight, !list.isEmpty { resize() }
+            if isCollapsed, results.count > 0 {
+                expandedByArrow = true // ↓ on an empty field opens the list
+                resize()
+            } else {
+                view.results.moveSelection(by: view.results.rowStep)
+            }
         case #selector(NSResponder.moveUp(_:)):
-            list.moveSelection(by: -1)
+            view.results.moveSelection(by: -view.results.rowStep)
+        case #selector(NSResponder.moveLeft(_:)) where view.results.movesHorizontally:
+            view.results.moveSelection(by: -1)
+        case #selector(NSResponder.moveRight(_:)) where view.results.movesHorizontally:
+            view.results.moveSelection(by: 1)
         case #selector(NSResponder.insertNewline(_:)):
             activateSelection()
+        case #selector(NSResponder.deleteBackward(_:)) where view.searchField.text.isEmpty && scope != nil:
+            leaveScope() // ⌫ on an empty field goes back, as in Raycast
+        case #selector(NSResponder.insertTab(_:)):
+            view.searchField.focusArguments() // ⇥ goes to the selected item's arguments
         case #selector(NSResponder.cancelOperation(_:)):
             if recorder != nil {
                 cancelRecording()
-            } else if !searchBar.field.stringValue.isEmpty {
+            } else if !view.searchField.text.isEmpty {
                 setQuery("")
             } else if scope != nil {
                 leaveScope()
@@ -401,4 +467,19 @@ private final class HotkeyRecorder {
     isolated deinit {
         if let monitor { NSEvent.removeMonitor(monitor) }
     }
+}
+
+private extension LauncherView.Layout {
+    init(_ layout: ScopeLayout) {
+        self = switch layout {
+        case .list: .list
+        case .grid: .grid
+        case .preview: .listWithPreview
+        }
+    }
+}
+
+private struct QueryIdentity: Equatable {
+    let scope: String?
+    let text: String
 }

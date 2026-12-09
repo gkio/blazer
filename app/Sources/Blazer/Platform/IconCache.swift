@@ -22,7 +22,8 @@ final class IconCache {
     private func load(_ icon: Icon) -> NSImage? {
         switch icon {
         case let .file(path):
-            NSWorkspace.shared.icon(forFile: path)
+            // Resolved, so a symlinked app (/Applications/Safari.app) has no alias badge.
+            NSWorkspace.shared.icon(forFile: URL(filePath: path).resolvingSymlinksInPath().path)
         case let .image(path):
             NSImage(contentsOfFile: path)
         case let .symbol(name):

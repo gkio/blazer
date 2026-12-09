@@ -1,9 +1,17 @@
 import AppKit
 
-/// A quick-key chip ("⌥ S", "✦A"), as Spotlight shows them on result rows:
+/// A chip as Spotlight shows quick keys on result rows ("sm", "⌥S", "⌘1"):
 /// a label on a rounded system fill.
 final class Keycap: NSView {
     private let label: NSTextField
+
+    var text: String {
+        get { label.stringValue }
+        set {
+            label.stringValue = newValue
+            setAccessibilityLabel(newValue)
+        }
+    }
 
     init(_ text: String, font: NSFont) {
         label = NSTextField(labelWithString: text)
@@ -35,8 +43,10 @@ final class Keycap: NSView {
         layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
     }
 
-    override func layout() {
-        super.layout()
-        needsDisplay = true
+    // The radius depends on the height: redraw only when that changes.
+    override func setFrameSize(_ newSize: NSSize) {
+        let resized = newSize.height != frame.height
+        super.setFrameSize(newSize)
+        if resized { needsDisplay = true }
     }
 }

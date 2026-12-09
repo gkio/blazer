@@ -15,10 +15,20 @@ let package = Package(
         ),
         // End-to-end query latency through the FFI, as the shell sees it.
         .executableTarget(name: "BlazerBench", dependencies: ["BlazerCore"]),
-        // The AppKit shell. UI code is main-actor isolated by default.
+        // The UI kit: presentational AppKit views fed plain values. It cannot
+        // import the engine, so views never reach for domain types.
+        .target(
+            name: "BlazerUI",
+            swiftSettings: [
+                .defaultIsolation(MainActor.self),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+            ]
+        ),
+        // The AppKit shell: containers that map the engine onto BlazerUI.
+        // UI code is main-actor isolated by default.
         .executableTarget(
             name: "Blazer",
-            dependencies: ["BlazerCore"],
+            dependencies: ["BlazerCore", "BlazerUI"],
             swiftSettings: [
                 .defaultIsolation(MainActor.self),
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),

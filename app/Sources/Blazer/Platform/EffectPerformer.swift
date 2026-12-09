@@ -1,12 +1,13 @@
 import AppKit
 import BlazerCore
+import BlazerUI
 
 /// Performs the side effects the engine asks for that only AppKit can do.
 final class EffectPerformer {
     private let hud: HUD
 
     init(theme: Appearance) {
-        hud = HUD(theme: theme)
+        hud = HUD(style: LauncherStyle(theme), seconds: theme.hudSeconds, bottomRatio: theme.hudBottomRatio)
     }
 
     func perform(_ effect: Effect) {
@@ -14,7 +15,7 @@ final class EffectPerformer {
         case let .open(target, app):
             open(target, with: app)
         case let .launchApp(path, toggle):
-            launchApp(at: URL(filePath: path), toggle: toggle)
+            FrameTiming.signposter.withIntervalSignpost("LaunchApp") { launchApp(at: URL(filePath: path), toggle: toggle) }
         case let .reveal(path):
             NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
         case let .copy(content):
@@ -26,7 +27,7 @@ final class EffectPerformer {
             hud.show(text)
         case let .toast(_, title, message):
             hud.show([title, message].compactMap(\.self).joined(separator: " — "))
-        case .setQuery, .recordHotkey, .confirm, .enterScope:
+        case .setQuery, .recordHotkey, .confirm, .enterScope, .arrangeWindow:
             assertionFailure("launcher effects are handled by LauncherController")
         }
     }
@@ -49,15 +50,26 @@ final class EffectPerformer {
 
     /// Launches or focuses the app. With `toggle`, an app that is already
     /// frontmost is hidden instead (hotkey behaviour, as in gbammc/Thor).
+    ///
+    /// A running app with windows is activated directly (about a millisecond);
+    /// only an app that isn't running or has no windows goes through
+    /// `openApplication` (a LaunchServices round-trip, tens of milliseconds),
+    /// which also sends the reopen event that makes it show a window.
     private func launchApp(at url: URL, toggle: Bool) {
         let workspace = NSWorkspace.shared
-        if toggle, let front = workspace.frontmostApplication,
-           front.bundleURL?.standardizedFileURL == url.standardizedFileURL {
-            front.hide()
-            return
+        let target = url.standardizedFileURL
+        let running = workspace.runningApplications.first { $0.bundleURL?.standardizedFileURL == target }
+        if let running {
+            if toggle, running.isActive {
+                running.hide()
+                return
+            }
+            if Self.hasWindows(running) {
+                if running.isHidden { running.unhide() }
+                running.activate()
+                return
+            }
         }
-        // `openApplication` (not `NSRunningApplication.activate`) so an app
-        // with no open windows receives a reopen event and shows one.
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         workspace.openApplication(at: url, configuration: configuration) { _, error in
@@ -65,6 +77,11 @@ final class EffectPerformer {
         }
     }
 
+    /// Whether the app has a window on any space (minimised ones included).
+    private static func hasWindows(_ app: NSRunningApplication) -> Bool {
+        let windows = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] ?? []
+        return windows.contains { ($0[kCGWindowOwnerPID] as? pid_t) == app.processIdentifier && ($0[kCGWindowLayer] as? Int) == 0 }
+    }
 }
 
 /// Writes engine content to the general pasteboard.

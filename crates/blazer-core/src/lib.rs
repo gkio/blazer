@@ -17,5 +17,6 @@ pub mod refresh;
 pub mod shortcut;
 pub mod text;
 pub mod watch;
+pub mod windows;
 
 pub use engine::{Engine, EngineError, HotkeyBinding, Listener};

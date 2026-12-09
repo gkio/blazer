@@ -153,6 +153,7 @@ pub struct ProvidersConfig {
     pub calculator: CalculatorConfig,
     pub scripts: ScriptsConfig,
     pub commands: CommandsConfig,
+    pub windows: crate::windows::WindowsConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -283,6 +284,12 @@ impl Config {
         self.launcher_shortcut()?;
         self.hyper_key()?;
         self.hotkeys()?;
+        crate::windows::Settings::from_config(&self.providers.windows).map_err(|e| {
+            ConfigError::Key {
+                field: e.field,
+                name: e.value,
+            }
+        })?;
         Ok(())
     }
 }

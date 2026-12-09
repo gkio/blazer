@@ -23,11 +23,13 @@ use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
 use crate::model::{Accessory, Action, Effect, Outcome, ResultSet, Section, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
+use crate::providers::windows as windows_provider;
 use crate::providers::{apps, calculator, commands, scripts};
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
 use crate::shortcut::Shortcut;
 use crate::watch::{Watch, watch};
+use crate::windows;
 
 const ASSIGN_HOTKEY: &str = "assign-hotkey";
 const REMOVE_HOTKEY: &str = "remove-hotkey";
@@ -71,15 +73,24 @@ struct Catalog {
     /// Shared between catalogs while the provider settings stay the same,
     /// so an unrelated edit (a hotkey) doesn't re-index anything.
     providers: Arc<Vec<Box<dyn Provider>>>,
+    /// Resolved once per configuration: arranging a window must not parse.
+    windows: windows::Settings,
 }
 
 impl Catalog {
     fn new(config: Config, providers: Arc<Vec<Box<dyn Provider>>>) -> Result<Self, ConfigError> {
         let hotkeys = config.hotkeys()?.into_iter().collect();
+        let windows = windows::Settings::from_config(&config.providers.windows).map_err(|e| {
+            ConfigError::Key {
+                field: e.field,
+                name: e.value,
+            }
+        })?;
         Ok(Self {
             config,
             hotkeys,
             providers,
+            windows,
         })
     }
 
@@ -122,6 +133,7 @@ fn build_providers(config: &Config, host: &Arc<dyn Host>) -> Vec<Box<dyn Provide
             },
             Arc::clone(host),
         )),
+        Box::new(windows_provider::WindowsProvider::new(&p.windows)),
     ];
     // Root commands for every scoped provider.
     let scopes = providers
@@ -189,6 +201,8 @@ pub struct Engine {
     relay: Arc<Relay>,
     host: Arc<dyn Host>,
     config_watch: Mutex<Option<Watch>>,
+    /// Per-window arrangement history; outlives config reloads.
+    window_history: windows::History,
 }
 
 impl Engine {
@@ -209,8 +223,10 @@ impl Engine {
                 write_delay: Duration::from_millis(r.frecency_write_delay_ms),
             },
         );
+        let window_history = windows::History::new(config.providers.windows.remembered_windows);
         Ok(Self {
             config_path: config_path.to_owned(),
+            window_history,
             catalog: ArcSwap::from_pointee(Catalog::new(config, providers)?),
             applied: Mutex::new(text),
             frecency,
@@ -429,6 +445,25 @@ impl Engine {
             self.frecency.record(key, unix_now());
         }
         Ok(outcome)
+    }
+
+    /// Where window action `action` (from `Effect::ArrangeWindow`) puts the
+    /// window described by `context`, recorded for repeats and restore.
+    /// `None`: nothing to do. Allocation-free; well under a microsecond.
+    pub fn arrange_window(
+        &self,
+        action: &str,
+        context: &windows::Context<'_>,
+    ) -> Option<windows::Target> {
+        let action = windows::Action::parse(action)?;
+        let catalog = self.catalog.load();
+        windows::arrange(action, context, &catalog.windows, &self.window_history)
+    }
+
+    /// Optional: the frame the shell read back after arranging (an app may
+    /// refuse the exact size). Without it the target frame is assumed.
+    pub fn window_moved(&self, window: u64, frame: windows::Rect) {
+        self.window_history.moved(window, frame);
     }
 
     /// Item hotkeys to register globally.

@@ -171,6 +171,12 @@ pub enum Effect {
         item_title: String,
         action_title: String,
     },
+    /// Arrange the focused window with window action `action` (e.g.
+    /// `left-half`): read the window and screens, call
+    /// `Engine::arrange_window`, write what the target says changed.
+    ArrangeWindow {
+        action: String,
+    },
 }
 
 /// One pasteboard representation: a UTI and its data.

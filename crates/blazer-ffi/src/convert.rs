@@ -248,6 +248,7 @@ impl From<core::Effect> for Effect {
                 item_title,
                 action_title,
             },
+            core::Effect::ArrangeWindow { action } => Self::ArrangeWindow { action },
         }
     }
 }

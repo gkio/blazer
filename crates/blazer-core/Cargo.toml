@@ -29,6 +29,10 @@ workspace = true
 name = "engine"
 harness = false
 
+[[bench]]
+name = "windows"
+harness = false
+
 [dev-dependencies]
 divan = "0.1.21"
 tempfile = "3.27.0"

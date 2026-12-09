@@ -1,4 +1,4 @@
-//! Raycast-compatible dynamic placeholders, shared by snippets and quicklinks.
+//! Dynamic placeholders, shared by snippets and quicklinks.
 //!
 //! ```text
 //! template    := (text | "{{" | "}}" | placeholder)*
@@ -164,7 +164,7 @@ pub enum RenderError {
     InvalidOffset(String),
 }
 
-/// Arguments beyond this many are ignored, as in Raycast.
+/// Arguments beyond this many are ignored.
 pub const MAX_ARGUMENTS: usize = 3;
 
 impl Template {

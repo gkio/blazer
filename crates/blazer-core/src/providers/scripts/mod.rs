@@ -1,4 +1,4 @@
-//! Raycast-compatible Script Commands: executable files with `@raycast.*`
+//! Script commands: executable files with `@blazer.*`
 //! metadata, discovered in the configured directories and kept fresh by a
 //! file watcher. Running one never blocks the caller; results arrive through
 //! [`Host::outcome`].
@@ -401,7 +401,7 @@ fn load(path: PathBuf, settings: &Settings) -> Option<Script> {
         .to_string_lossy()
         .into_owned();
     let dir = path.parent()?;
-    let subtitle = command.package_name.clone().unwrap_or_else(|| {
+    let subtitle = command.package.clone().unwrap_or_else(|| {
         dir.file_name()
             .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
     });
@@ -425,7 +425,7 @@ fn load(path: PathBuf, settings: &Settings) -> Option<Script> {
     })
 }
 
-/// `@raycast.icon` is an emoji, an https URL, or an image path relative to
+/// `@blazer.icon` is an emoji, an https URL, or an image path relative to
 /// the script.
 fn resolve_icon(icon: &str, script_dir: &Path) -> Icon {
     if icon.starts_with("https://") || icon.starts_with("http://") {
@@ -467,7 +467,7 @@ mod tests {
     #[test]
     fn keys_are_relative_paths() {
         let index = scan(&settings(&fixtures()));
-        assert!(index.get("scripts:dock-set-position.sh").is_some());
+        assert!(index.get("scripts:set-volume.sh").is_some());
     }
 
     #[test]
@@ -476,7 +476,7 @@ mod tests {
         std::fs::create_dir(dir.path().join("tools")).unwrap();
         std::fs::write(
             dir.path().join("tools/a.sh"),
-            "# @raycast.title A\n# @raycast.mode silent\n",
+            "# @blazer.title A\n# @blazer.mode silent\n",
         )
         .unwrap();
         assert_eq!(scan(&settings(dir.path())).scripts[0].subtitle, "tools");
@@ -487,7 +487,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(
             dir.path().join("a.template.sh"),
-            "# @raycast.title A\n# @raycast.mode silent\n",
+            "# @blazer.title A\n# @blazer.mode silent\n",
         )
         .unwrap();
         assert!(scan(&settings(dir.path())).is_empty());

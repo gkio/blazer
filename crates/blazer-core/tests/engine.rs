@@ -163,11 +163,11 @@ fn write_script(path: &Path, title: &str, mode: &str, body: &str) {
     write_script_with(path, title, mode, "", body);
 }
 
-/// A Raycast script command; `metadata` holds extra `# @raycast.*` lines.
+/// A script command; `metadata` holds extra `# @blazer.*` lines.
 fn write_script_with(path: &Path, title: &str, mode: &str, metadata: &str, body: &str) {
     use std::os::unix::fs::PermissionsExt;
     let source = format!(
-        "#!/bin/sh\n# @raycast.schemaVersion 1\n# @raycast.title {title}\n# @raycast.mode {mode}\n{metadata}{body}\n"
+        "#!/bin/sh\n# @blazer.schemaVersion 1\n# @blazer.title {title}\n# @blazer.mode {mode}\n{metadata}{body}\n"
     );
     std::fs::write(path, source).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -197,8 +197,8 @@ fn prefix_matches_rank_before_fuzzy_matches() {
     assert_eq!(&titles[..2], ["Arc", "Archive Utility"]);
 }
 
-/// Raycast and Spotlight both rank "Activity Monitor" (starts at a word)
-/// above "Safari" (mid-word) for "ar".
+/// A match that starts a word ("Activity Monitor") ranks above a mid-word
+/// one ("Safari") for "ar".
 #[test]
 fn word_anchored_matches_rank_before_mid_word_ones() {
     let titles = Fixture::new().titles("ar");
@@ -433,7 +433,7 @@ fn script_needing_confirmation_asks_instead_of_running() {
         &f.root.path().join("scripts/danger.sh"),
         "Empty Trash",
         "silent",
-        "# @raycast.needsConfirmation true\n",
+        "# @blazer.needsConfirmation true\n",
         &format!("touch {}", marker.display()),
     );
     let key = f.indexed_key("Empty Trash");
@@ -453,7 +453,7 @@ fn confirmed_script_runs() {
         &f.root.path().join("scripts/danger.sh"),
         "Empty Trash",
         "silent",
-        "# @raycast.needsConfirmation true\n",
+        "# @blazer.needsConfirmation true\n",
         &format!("touch {}", marker.display()),
     );
     let key = f.indexed_key("Empty Trash");
@@ -478,7 +478,7 @@ fn script_refuses_to_run_without_a_required_argument() {
         &f.root.path().join("scripts/greet.sh"),
         "Greet Someone",
         "silent",
-        "# @raycast.argument1 { \"type\": \"text\", \"placeholder\": \"Name\" }\n",
+        "# @blazer.argument1 { \"type\": \"text\", \"placeholder\": \"Name\" }\n",
         &format!("touch {}", marker.display()),
     );
     let key = f.indexed_key("Greet Someone");

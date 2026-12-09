@@ -2,7 +2,7 @@ import ApplicationServices
 import BlazerCore
 import Foundation
 
-/// Raycast-style Hyper Key: while the source key (Caps Lock by default) is
+/// Hyper Key: while the source key (Caps Lock by default) is
 /// held, every key event carries ⌃⌥⇧⌘, so `hyper+a` works anywhere.
 ///
 /// Mechanism (as in ospfranco/sol): `hidutil` remaps the source key to an

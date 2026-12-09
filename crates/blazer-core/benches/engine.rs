@@ -1,7 +1,7 @@
 //! Latency of the hot paths, on this machine's real data.
 //! `cargo bench -p blazer-core` (or `make bench`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::LazyLock;
 
 use blazer_core::Engine;
@@ -45,14 +45,23 @@ fn calculate(bencher: divan::Bencher, text: &str) {
     bencher.bench(|| calculator.evaluate(divan::black_box(text)));
 }
 
-/// Parsing Raycast's public script corpus (needs `.refs/script-commands`).
+/// Indexing a folder of 1,000 generated script commands.
 #[divan::bench(sample_count = 20)]
-fn index_script_corpus(bencher: divan::Bencher) {
+fn index_scripts(bencher: divan::Bencher) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    for i in 0..1_000 {
+        std::fs::write(
+            dir.path().join(format!("script-{i}.sh")),
+            format!(
+                "#!/bin/sh\n# @blazer.schemaVersion 1\n# @blazer.title Script {i}\n\
+                 # @blazer.mode silent\n# @blazer.package Bench\necho {i}\n"
+            ),
+        )
+        .expect("write script");
+    }
     let config = defaults();
     let mut settings =
         scripts::Settings::from_config(&config.providers.scripts, config.ranking.keyword_weight);
-    settings.directories = vec![
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../.refs/script-commands/commands"),
-    ];
+    settings.directories = vec![dir.path().to_owned()];
     bencher.bench(|| scripts::scan(&settings));
 }

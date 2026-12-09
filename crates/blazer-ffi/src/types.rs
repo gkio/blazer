@@ -206,7 +206,7 @@ pub struct Settings {
     pub behavior: Behavior,
 }
 
-/// Turn a physical key into ⌃⌥⇧⌘ while held (Raycast's Hyper Key).
+/// Turn a physical key into ⌃⌥⇧⌘ while held (the Hyper Key).
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct HyperKey {
     pub enabled: bool,

@@ -59,8 +59,7 @@ pub enum Tier {
     /// The query appears contiguously inside a word ("ar" → Safari).
     Substring,
     /// The query's first letter starts a word and the rest follow in order
-    /// ("ar" → Activity Monitor). Raycast and Spotlight both rank these above
-    /// mid-word substrings.
+    /// ("ar" → Activity Monitor). Ranked above mid-word substrings.
     Anchored,
     /// The query is a prefix of the initials ("vsc" → Visual Studio Code).
     Acronym,
@@ -223,7 +222,7 @@ mod tests {
     #[test]
     fn prefix_beats_word_prefix() {
         assert_eq!(
-            (tier("Arc", "ar"), tier("Ask Raycast", "ra")),
+            (tier("Arc", "ar"), tier("Disk Utility", "ut")),
             (Some(Tier::Prefix), Some(Tier::WordPrefix))
         );
     }

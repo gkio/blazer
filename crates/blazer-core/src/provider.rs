@@ -26,7 +26,7 @@ pub struct ProviderInfo {
     pub scope: Option<Scope>,
 }
 
-/// A provider shown on its own, like Raycast's "Clipboard History": a root
+/// A provider shown on its own, such as "Clipboard History": a root
 /// command enters it, then queries list or search only its items.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Scope {

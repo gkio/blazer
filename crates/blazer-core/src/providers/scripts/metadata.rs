@@ -1,16 +1,15 @@
-//! Parser for Raycast Script Command metadata.
+//! Parser for script command metadata.
 //!
-//! Metadata lives in comment lines such as `# @raycast.title Say Hello`
-//! (`#`, `//`, `--` and `;` comments are accepted). Parsing is lenient, like
-//! Raycast's own tooling: keys are case-insensitive, values are trimmed, and
-//! unknown keys are ignored, so scripts written for Raycast run unmodified.
-//! Spec: <https://github.com/raycast/script-commands>.
+//! A script command is any executable with `@blazer.<key> <value>` lines in
+//! its leading comments (`#`, `//`, `--` or `;`). Keys are case-insensitive,
+//! values are trimmed and unknown keys are ignored, so new keys can be added
+//! without breaking older scripts.
 
 use serde::Deserialize;
 
 use crate::model::{ArgumentKind, Choice};
 
-const PREFIX: &str = "@raycast.";
+const PREFIX: &str = "@blazer.";
 const COMMENT_MARKERS: [&str; 4] = ["#", "//", "--", ";"];
 const MAX_ARGUMENTS: usize = 3;
 
@@ -18,7 +17,7 @@ const MAX_ARGUMENTS: usize = 3;
 pub struct ScriptCommand {
     pub title: String,
     pub mode: Mode,
-    pub package_name: Option<String>,
+    pub package: Option<String>,
     pub icon: Option<String>,
     pub current_directory: Option<String>,
     pub needs_confirmation: bool,
@@ -49,9 +48,9 @@ pub struct ArgumentSpec {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum MetadataError {
-    #[error("not a script command (no @raycast.title)")]
+    #[error("not a script command (no @blazer.title)")]
     NotAScriptCommand,
-    #[error("missing @raycast.mode")]
+    #[error("missing @blazer.mode")]
     MissingMode,
     #[error("unknown mode `{0}`")]
     UnknownMode(String),
@@ -71,7 +70,7 @@ pub fn parse(source: &str) -> Result<ScriptCommand, MetadataError> {
     let mut command = ScriptCommand {
         title: String::new(),
         mode: Mode::Compact,
-        package_name: None,
+        package: None,
         icon: None,
         current_directory: None,
         needs_confirmation: false,
@@ -87,7 +86,7 @@ pub fn parse(source: &str) -> Result<ScriptCommand, MetadataError> {
             "title" => title = Some(value),
             "mode" => mode = Some(value),
             "refreshtime" => refresh_time = Some(value),
-            "packagename" => command.package_name = Some(value),
+            "package" => command.package = Some(value),
             "icon" => command.icon = Some(value),
             "currentdirectorypath" => command.current_directory = Some(value),
             "needsconfirmation" => command.needs_confirmation = value.eq_ignore_ascii_case("true"),
@@ -137,7 +136,7 @@ fn parse_mode(text: &str, has_refresh_time: bool) -> Result<Mode, MetadataError>
         "fulloutput" => Mode::FullOutput,
         "silent" => Mode::Silent,
         "inline" if has_refresh_time => Mode::Inline,
-        // Raycast treats inline without a refresh time as compact.
+        // Inline output needs a refresh time; without one it behaves as compact.
         "compact" | "inline" => Mode::Compact,
         _ => return Err(MetadataError::UnknownMode(text.to_owned())),
     };
@@ -209,16 +208,16 @@ mod tests {
 
     #[test]
     fn parses_bash_dropdown_script() {
-        let c = fixture("dock-set-position.sh");
+        let c = fixture("set-volume.sh");
         assert_eq!(
-            (c.title.as_str(), c.mode, c.package_name.as_deref()),
-            ("Dock Position", Mode::Silent, Some("System"))
+            (c.title.as_str(), c.mode, c.package.as_deref()),
+            ("Set Volume", Mode::Silent, Some("System"))
         );
     }
 
     #[test]
     fn parses_dropdown_choices() {
-        let c = fixture("dock-set-position.sh");
+        let c = fixture("set-volume.sh");
         assert!(
             matches!(&c.arguments[0].kind, ArgumentKind::Dropdown { choices } if choices.len() == 3)
         );
@@ -226,27 +225,26 @@ mod tests {
 
     #[test]
     fn parses_slash_comment_markers() {
-        assert_eq!(fixture("create-markdown-table.js").arguments.len(), 2);
+        assert_eq!(fixture("make-table.js").arguments.len(), 2);
     }
 
     #[test]
     fn inline_without_refresh_time_is_compact() {
-        assert_eq!(fixture("titlecase.py").mode, Mode::Compact);
+        assert_eq!(fixture("title-case.py").mode, Mode::Compact);
     }
 
     #[test]
     fn parses_applescript() {
         assert_eq!(
-            fixture("paste-as-plain-text.applescript").icon.as_deref(),
+            fixture("paste-plain.applescript").icon.as_deref(),
             Some("📋")
         );
     }
 
     #[test]
     fn keys_are_case_insensitive() {
-        let c =
-            parse("# @raycast.title T\n# @raycast.mode compact\n# @raycast.packagename P").unwrap();
-        assert_eq!(c.package_name.as_deref(), Some("P"));
+        let c = parse("# @blazer.title T\n# @blazer.mode compact\n# @blazer.package P").unwrap();
+        assert_eq!(c.package.as_deref(), Some("P"));
     }
 
     #[test]
@@ -259,12 +257,12 @@ mod tests {
 
     #[test]
     fn missing_mode_is_rejected() {
-        assert_eq!(parse("# @raycast.title T"), Err(MetadataError::MissingMode));
+        assert_eq!(parse("# @blazer.title T"), Err(MetadataError::MissingMode));
     }
 
     #[test]
     fn windows_scripts_are_rejected() {
-        let source = "# @raycast.title T\n# @raycast.mode silent\n# @raycast.platform windows";
+        let source = "# @blazer.title T\n# @blazer.mode silent\n# @blazer.platform windows";
         assert!(matches!(
             parse(source),
             Err(MetadataError::UnsupportedPlatform(_))
@@ -273,7 +271,7 @@ mod tests {
 
     #[test]
     fn secure_text_is_password() {
-        let source = "# @raycast.title T\n# @raycast.mode silent\n# @raycast.argument1 {\"type\":\"text\",\"placeholder\":\"p\",\"secure\":true}";
+        let source = "# @blazer.title T\n# @blazer.mode silent\n# @blazer.argument1 {\"type\":\"text\",\"placeholder\":\"p\",\"secure\":true}";
         assert_eq!(
             parse(source).unwrap().arguments[0].kind,
             ArgumentKind::Password
@@ -283,29 +281,8 @@ mod tests {
     #[test]
     fn metadata_outside_comments_is_ignored() {
         assert_eq!(
-            parse("echo \"@raycast.title Nope\""),
+            parse("echo \"@blazer.title Nope\""),
             Err(MetadataError::NotAScriptCommand)
-        );
-    }
-
-    /// Every script in Raycast's public corpus that declares a title must
-    /// parse. Runs only when the reference clone is present.
-    #[test]
-    fn parses_the_public_corpus() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../.refs/script-commands/commands");
-        let files = super::super::discover(&[root], 8, &[]);
-        let sources: Vec<String> = files
-            .iter()
-            .filter_map(|f| std::fs::read_to_string(f).ok())
-            .filter(|s| s.contains("@raycast.title"))
-            .collect();
-        let failures: Vec<_> = sources.iter().filter_map(|s| parse(s).err()).collect();
-        assert!(
-            failures.len() * 100 <= sources.len(),
-            "{} of {} failed: {failures:?}",
-            failures.len(),
-            sources.len()
         );
     }
 }

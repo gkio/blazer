@@ -56,6 +56,7 @@ pub struct Config {
     pub appearance: AppearanceConfig,
     pub search: SearchConfig,
     pub ranking: RankingConfig,
+    pub placeholders: PlaceholdersConfig,
     pub providers: ProvidersConfig,
     /// Item key → shortcut text.
     #[serde(default)]
@@ -113,6 +114,26 @@ pub struct SearchConfig {
     pub scope_max_results: usize,
     pub results_title: String,
     pub calculator_title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlaceholdersConfig {
+    pub date_format: String,
+    pub time_format: String,
+    pub datetime_format: String,
+    pub day_format: String,
+}
+
+impl PlaceholdersConfig {
+    pub fn date_formats(&self) -> crate::placeholders::DateFormats {
+        crate::placeholders::DateFormats {
+            date: self.date_format.clone(),
+            time: self.time_format.clone(),
+            datetime: self.datetime_format.clone(),
+            day: self.day_format.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

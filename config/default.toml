@@ -53,6 +53,14 @@ scope_max_results = 2000
 results_title = "Results"
 calculator_title = "Calculator"
 
+# Default formats for {date}, {time}, {datetime} and {day} in snippets and
+# quicklinks, as ICU patterns (yyyy MM dd EEEE HH mm ...; 'quoted' = literal).
+[placeholders]
+date_format = "d MMM yyyy"
+time_format = "HH:mm"
+datetime_format = "d MMM yyyy 'at' HH:mm"
+day_format = "EEEE"
+
 [ranking]
 # Bounded bonus a frequently/recently used item can earn (score is 0..1).
 frecency_weight = 0.15

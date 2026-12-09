@@ -9,11 +9,13 @@ pub mod config;
 pub mod engine;
 pub mod frecency;
 pub mod model;
+pub mod placeholders;
 pub mod provider;
 pub mod providers;
 pub mod query;
 pub mod refresh;
 pub mod shortcut;
+pub mod text;
 pub mod watch;
 
 pub use engine::{Engine, EngineError, HotkeyBinding, Listener};

@@ -6,7 +6,6 @@
 //! kept, since every mode presents either the first or the last lines.
 
 use std::ffi::OsString;
-use std::fmt::Write as _;
 use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
@@ -164,20 +163,6 @@ fn strip_ansi(text: &str) -> String {
     out
 }
 
-/// RFC 3986 percent-encoding: everything but unreserved characters.
-pub fn percent_encode(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(byte));
-        } else {
-            // Writing to a String cannot fail.
-            let _ = write!(out, "%{byte:02X}");
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -256,10 +241,5 @@ mod tests {
     #[test]
     fn strips_ansi_colors() {
         assert_eq!(strip_ansi("\u{1b}[1;31mred\u{1b}[0m"), "red");
-    }
-
-    #[test]
-    fn percent_encodes_reserved_characters() {
-        assert_eq!(percent_encode("a b/é"), "a%20b%2F%C3%A9");
     }
 }

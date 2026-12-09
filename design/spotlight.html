@@ -30,9 +30,6 @@
   --shadow:0 18px 50px rgba(0,0,0,.45),0 2px 8px rgba(0,0,0,.3),0 0 0 .5px rgba(0,0,0,.5);
   --pill:rgba(255,255,255,.1); --pill-active:rgba(255,255,255,.22); --menu:rgba(40,40,46,.72);
 }
-/* V5 compact density */
-[data-variant="5"]{--field:46px;--r:23px;--row:36px;--icon:22px;--title:15px;--sub:13px;--input:21px}
-[data-variant="4"]{--W:880px}
 
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
@@ -65,30 +62,16 @@ body{font-family:var(--font);-webkit-font-smoothing:antialiased;display:grid;gri
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
 
 /* ───────── Spotlight ───────── */
-.sl{position:absolute;left:50%;top:22%;width:var(--W);transform:translateX(-50%);transition:opacity .2s,transform .45s var(--spring),filter .3s}
+.sl{position:absolute;left:50%;top:22%;width:var(--W);transform:translateX(-50%);transition:opacity .2s,transform .45s var(--spring),filter .3s,width var(--t-morph) var(--spring)}
+.sl.wide{--W:860px}
 .closed .sl{opacity:0;transform:translateX(-50%) scale(.94);filter:blur(6px);pointer-events:none;transition-duration:.18s}
 .sl.opening{animation:open .5s var(--spring)}
 @keyframes open{from{opacity:0;transform:translateX(-50%) scale(.92);filter:blur(8px)}}
 
-.panel{border-radius:var(--r);overflow:hidden;width:var(--idleW);height:var(--field);
+.panel{border-radius:var(--r);overflow:hidden;width:var(--W);height:var(--field);
   transition:width var(--t-morph) var(--spring),height var(--t-morph) var(--spring),border-radius var(--t-morph) var(--spring)}
-.sl{--idleW:calc(var(--W) - 4 * (var(--field) + var(--gap)))}
-.expanded .panel{width:var(--W)}
 .inner{display:flex;flex-direction:column}
 
-/* Browse buttons (Applications · Files · Actions · Clipboard) */
-.browse{position:absolute;top:0;right:0;display:flex;gap:var(--gap)}
-.browse button{width:var(--field);height:var(--field);border-radius:50%;border:0;color:var(--fg);display:grid;place-items:center;cursor:default;
-  opacity:0;transform:translateX(-30px) scale(.4);transition:transform .5s var(--spring),opacity .25s,background .15s}
-.pointer:not(.expanded) .browse button{opacity:1;transform:none}
-.pointer:not(.expanded) .browse button:nth-child(2){transition-delay:.03s}
-.pointer:not(.expanded) .browse button:nth-child(3){transition-delay:.06s}
-.pointer:not(.expanded) .browse button:nth-child(4){transition-delay:.09s}
-.expanded .browse button{transform:translateX(calc(-1 * var(--W) / 3)) scale(.3);opacity:0;pointer-events:none}
-.browse button:hover{background:var(--pill)}
-.browse button:active{transform:scale(.92)!important}
-.browse .tip{position:absolute;top:calc(100% + 8px);font-size:12px;padding:3px 8px;border-radius:7px;white-space:nowrap;opacity:0;transition:opacity .15s .4s;pointer-events:none}
-.browse button:hover .tip{opacity:1}
 
 /* Field */
 .field{height:var(--field);min-height:var(--field);display:flex;align-items:center;gap:10px;padding:0 14px 0 18px;font-size:var(--input);cursor:text;flex-wrap:nowrap}
@@ -124,16 +107,9 @@ input::placeholder{color:var(--fg3)}
 
 .divider{height:1px;background:var(--sep);margin:0 18px;opacity:0;transition:opacity .2s}
 .expanded .divider{opacity:1}
-.chips{display:flex;gap:8px;padding:10px 18px 4px;overflow-x:auto;scrollbar-width:none;flex:none}
-.chips:empty{display:none}
-.chips:has(+ #content:empty){padding-bottom:12px}
-.chip{flex:none;font-size:15px;color:var(--fg2);background:var(--fill);border:0;border-radius:10px;padding:4px 12px;font-family:inherit;transition:background .15s,color .15s}
-.chip:hover{background:var(--fill2)}
-.chip.on{background:var(--accent);color:#fff}
-.chips.even .chip{flex:1}
 .body{overflow-y:auto;overscroll-behavior:contain;padding:6px 8px 8px;max-height:calc(var(--row) * 8 + 14px)}
 .body:empty{display:none}
-.split{display:grid;grid-template-columns:1fr 1fr;min-height:0}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0}
 .split .body{border-right:1px solid var(--sep)}
 
 /* Rows */
@@ -159,8 +135,6 @@ input::placeholder{color:var(--fg3)}
 .t .arg{color:var(--accent);background:var(--fill2);border-radius:8px;padding:0 8px;font-size:.92em}
 .s{font-size:var(--sub);color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .s .sf{width:1em;height:1em;vertical-align:-2px;display:inline-block}
-[data-variant="5"] .txt{flex-direction:row;align-items:baseline;gap:10px}
-[data-variant="5"] .s{flex:1}
 .right{flex:none;font-size:var(--sub);color:var(--fg2);display:flex;align-items:center;gap:8px}
 .qk{font-size:14px;color:var(--fg2);background:var(--fill2);border-radius:7px;padding:2px 8px;min-width:30px;text-align:center}
 .qk.keys{letter-spacing:1px}
@@ -189,7 +163,6 @@ input::placeholder{color:var(--fg3)}
 .grid.emoji .cell{font-size:30px;padding:8px 0;border-radius:12px}
 .layout{width:84px;height:54px;border:1.5px solid var(--fg2);border-radius:8px;position:relative}
 .layout i{position:absolute;background:var(--accent);border-radius:4px;opacity:.85}
-[data-variant="5"] .cell img{width:48px;height:48px}
 
 /* Preview (V4 pane + Quick Look) */
 .preview{padding:22px;display:flex;flex-direction:column;align-items:center;gap:10px;overflow:auto;text-align:center;min-height:0}
@@ -263,7 +236,7 @@ aside .log{font:11px ui-monospace,Menlo,monospace;color:#8e8e93;min-height:40px;
 }
 </style>
 </head>
-<body data-theme="light" data-variant="1">
+<body data-theme="light">
 <main class="desktop" id="desktop">
   <div class="wall"></div>
   <div class="menubar"><span style="font-size:15px"></span><b>Ghostty</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span>Help</span><span class="sp"></span><span id="mbclock"></span></div>
@@ -282,11 +255,9 @@ aside .log{font:11px ui-monospace,Menlo,monospace;color:#8e8e93;min-height:40px;
           <span class="trail" id="trail"></span>
         </div>
         <div class="divider"></div>
-        <div class="chips" id="chips"></div>
         <div id="content"></div>
       </div>
     </div>
-    <div class="browse" id="browse"></div>
   </div>
 
   <div class="hud glass" id="hud"></div>
@@ -295,11 +266,8 @@ aside .log{font:11px ui-monospace,Menlo,monospace;color:#8e8e93;min-height:40px;
 
 <aside>
   <h1>Blazer · Spotlight UI</h1>
-  <p>Liquid Glass Spotlight (macOS 26/27) chrome, 1:1. Every Raycast feature lives inside Spotlight's own idioms. Real SF Symbols and app icons from this Mac.</p>
+  <p>Liquid Glass Spotlight chrome with stock controls only. Results are grouped by plugin; plugin views use a list, list + preview, or grid. Real SF Symbols and app icons from this Mac.</p>
 
-  <h2>Variation</h2>
-  <div class="seg" id="variants"></div>
-  <div class="vdesc" id="vdesc"></div>
 
   <h2>Appearance</h2>
   <div class="seg" id="themes"><button data-t="light" class="on">Light</button><button data-t="dark">Dark</button></div>
@@ -518,7 +486,7 @@ function search(q, filter) {
 }
 
 /* ───────── State ───────── */
-const S = { open: true, pointer: false, mode: "search", q: "", scope: null, chip: null, sel: 0, param: null, history: false, menu: null, ql: false, qkEdit: null, recording: false, view: null, appCat: null };
+const S = { open: true, mode: "search", q: "", scope: null, sel: 0, param: null, history: false, menu: null, ql: false, qkEdit: null, recording: false, view: null, appCat: null };
 const MODES = {
   apps: { lead: A_GLYPH, ph: "Applications" }, files: { lead: sf("folder"), ph: "Files" },
   actions: { lead: sf("square.2.layers.3d"), ph: "Actions" }, clipboard: { lead: sf("doc.on.doc"), ph: "Clipboard" },
@@ -526,19 +494,16 @@ const MODES = {
   windows: { lead: sf("macwindow"), ph: "Window Layouts" }, quicklinks: { lead: sf("link"), ph: "Quicklinks" },
   system: { lead: sf("gearshape"), ph: "System" }, calendar: { lead: sf("calendar"), ph: "My Schedule" }, scripts: { lead: sf("terminal"), ph: "Script Commands" },
 };
-const PLUGIN_VIEWS = ["clipboard", "snippets", "emoji", "windows", "quicklinks", "system", "calendar", "scripts"];
-const VARIANTS = {
-  1: ["Unified", "<b>Canonical Tahoe.</b> One ranked list, no headers. Every plugin answers inline as rows; filter chips under the field scope by source. Plugin commands with arguments become sentence parameters (⇥)."],
-  2: ["Grouped", "<b>Same chrome, sectioned list.</b> Top Hit first, then one small header per plugin (Calculator, Actions, Clipboard, Snippets…). Easier to scan when many plugins answer at once."],
-  3: ["Browse views", "<b>Plugins as browse views.</b> Besides the four Apple buttons, the empty field shows plugin chips; each opens a full view in the panel (Clipboard list, Emoji grid, Window layout grid, Snippets…), exactly like ⌘4 Clipboard."],
-  4: ["Preview", "<b>List + preview pane.</b> Wider panel; the right half previews the selection (clipboard content, snippet body, file metadata, calculator answer, event). ⌘Y still opens Quick Look."],
-  5: ["Compact", "<b>Dense rows.</b> Same glass and controls at a smaller size: 36 pt single-line rows, subtitle inline. For many results at a glance (Raycast density, Spotlight look)."],
-};
-
+// How each view lays out its items; plugins pick one of these three.
+const LAYOUT = { apps: "grid", emoji: "grid", windows: "grid", clipboard: "split", snippets: "split", files: "split", quicklinks: "split", calendar: "split", scripts: "split", actions: "split", system: "list" };
+// Views open by name too ("clipboard", "emoji"…), since there are no browse buttons.
+[["apps", "Applications", A_GLYPH], ["files", "Files", "folder"], ["actions", "Actions", "square.2.layers.3d"], ["clipboard", "Clipboard History", "doc.on.doc"],
+ ["snippets", "Search Snippets", "text.cursor"], ["emoji", "Search Emoji & Symbols", "face.smiling"], ["windows", "Window Layouts", "macwindow"],
+ ["quicklinks", "Search Quicklinks", "link"], ["system", "System Commands", "gearshape"], ["calendar", "My Schedule", "calendar"], ["scripts", "Script Commands", "terminal"]]
+  .forEach(([view, title, sym], i) => add({ id: "view:" + view, src: "Commands", kind: "view", view, title, sub: `Blazer${i < 4 ? ` · ⌃${i + 1}` : ""}`, icon: { sym: view === "apps" ? "square.grid.2x2" : sym, bg: "#8e8e93" }, kw: view }));
 /* ───────── DOM helpers ───────── */
 const $ = (id) => document.getElementById(id);
 const body = document.body, sl = $("sl"), panel = $("panel"), q = $("q");
-const variant = () => +body.dataset.variant;
 new ResizeObserver(() => sizePanel()).observe($("inner")); // height follows content, animated by CSS
 panel.onscroll = () => { panel.scrollLeft = 0; panel.scrollTop = 0; }; // focus must never scroll the glass
 
@@ -570,7 +535,7 @@ function rowHTML(it, i) {
   const right = it.kind === "clip"
     ? `${it.pin ? `<span class="pin" style="width:13px;height:13px;display:inline-block">${sf("pin.fill")}</span>` : ""}<span class="copy-btn" title="Copy">${sf("doc.on.doc")}</span>`
     : `${it.right ? `<span>${esc(it.right)}</span>` : ""}${it.kind === "folder" && i === S.sel ? `<span class="hint">Search ${esc(it.title)}</span><span class="kbd">tab</span>` : ""}${qkHTML(it)}`;
-  const sub = variant() === 5 || it.sub ? `<span class="s">${subHTML(it)}</span>` : "";
+  const sub = it.sub ? `<span class="s">${subHTML(it)}</span>` : "";
   return `<div class="row${i === S.sel ? " sel" : ""}" data-i="${i}">${iconHTML(it.icon)}<span class="txt"><span class="t">${title}</span>${sub}</span><span class="right">${right}</span></div>`;
 }
 
@@ -582,7 +547,7 @@ function compute() {
   if (S.mode === "search") {
     if (S.history && !l) return ["Safari", "sm", "120 usd in eur", "left half"].map((h, i) => ({ id: "hist" + i, kind: "history", title: h, sub: "Recent search", icon: { sym: "clock", bg: "#8e8e93" } }));
     if (S.scope) return I.filter((x) => x.kind === "file" && (!l || x.title.toLowerCase().includes(l) || x.where?.includes(S.scope.title)));
-    return search(S.q, S.chip);
+    return search(S.q);
   }
   const f = (pred) => I.filter((x) => pred(x) && (!l || score(x, l) > 0 || x.kw?.includes(l)));
   switch (S.mode) {
@@ -609,14 +574,15 @@ function paramChoices(p, text) {
 
 /* ───────── Render ───────── */
 function render() {
-  const v = variant();
   RESULTS = compute();
+  const layout = S.param || S.history ? "list" : S.mode === "search" ? (S.scope ? "split" : "grouped") : S.mode === "apps" && S.view === "list" ? "list" : LAYOUT[S.mode];
+  if (layout === "grouped") RESULTS = regroup(RESULTS);
   S.sel = Math.max(0, Math.min(S.sel, RESULTS.length - 1));
   const browsing = S.mode !== "search";
   const l = S.q.trim();
-  const expanded = !!(l || browsing || S.param || S.history || S.scope || (v === 3 && S.pointer));
+  const expanded = !!(l || browsing || S.param || S.history || S.scope);
   sl.classList.toggle("expanded", expanded);
-  sl.classList.toggle("pointer", S.pointer);
+  sl.classList.toggle("wide", expanded && layout === "split");
   sl.classList.toggle("params", !!S.param);
   sl.classList.toggle("empty", !l && !browsing && !S.param);
 
@@ -633,12 +599,8 @@ function render() {
     : S.param ? "" : l && top && top.icon?.app ? `<span>${app(top.icon.app)}</span>` : "";
   if (S.param) renderSentence(); else $("sentence").innerHTML = "";
 
-  // chips
-  $("chips").className = "chips" + (S.scope ? " even" : "");
-  $("chips").innerHTML = chipsHTML(v, expanded);
-
   // content
-  $("content").innerHTML = contentHTML(v);
+  $("content").innerHTML = contentHTML(layout);
   const pv = $("content").querySelector(".preview"); if (pv) pv.innerHTML = previewHTML(RESULTS[S.sel]);
   sizePanel();
   $("content").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
@@ -648,31 +610,18 @@ function ghostText(top) {
   if (top.answer) return "= " + esc(top.answer);
   return esc(top.arg ? `${top.title}` : top.title);
 }
-function chipsHTML(v, expanded) {
-  if (S.param || !expanded) return "";
-  if (S.scope) return ["Folders", "PDF", "Preview"].map((c) => `<button class="chip">${c}</button>`).join("");
-  if (S.mode === "apps") return ["Utilities", "Productivity", "Developer Tools", "Social", "Music", "Photo & Video", "Reference", "Entertainment"].map((c) => `<button class="chip${S.appCat === c ? " on" : ""}" data-cat="${c}">${c}</button>`).join("");
-  if (S.mode === "files") return ["Recents", "Documents", "Desktop", "Downloads", "iCloud Drive", "PDF", "Images", "Folders"].map((c) => `<button class="chip">${c}</button>`).join("");
-  if (S.mode === "actions") return ["Messages", "Mail", "Reminders", "Quicklinks", "Scripts", "System", "Windows", "Shortcuts"].map((c) => `<button class="chip">${c}</button>`).join("");
-  if (S.mode !== "search") return "";
-  if (!S.q.trim() && v === 3) return ["apps", "files", "actions", ...PLUGIN_VIEWS].map((p) => `<button class="chip" data-view="${p}">${MODES[p].ph}</button>`).join("");
-  if (S.history) return "";
-  const srcs = [...new Set(search(S.q).map((x) => x.src))].filter((s) => s && s !== "Web");
-  return srcs.map((c) => `<button class="chip${S.chip === c ? " on" : ""}" data-chip="${esc(c)}">${esc(c)}</button>`).join("");
+function contentHTML(layout) {
+  if (!RESULTS.length) return S.q.trim() || S.mode !== "search" ? `<div class="body"><div class="empty-state">No Results</div></div>` : "";
+  if (layout === "grid") return `<div class="body">${gridHTML(S.mode === "apps" ? "apps" : S.mode === "windows" ? "layouts" : "emoji")}</div>`;
+  if (layout === "grouped") return RESULTS[0].kind === "emoji" ? `<div class="body">${gridHTML("emoji")}</div>` : `<div class="body">${groupedHTML()}</div>`;
+  const list = RESULTS.map(rowHTML).join("");
+  return layout === "split" ? `<div class="split"><div class="body">${list}</div><div class="preview"></div></div>` : `<div class="body">${list}</div>`;
 }
-function contentHTML(v) {
-  if (!RESULTS.length) {
-    if (S.q.trim() || S.mode !== "search") return `<div class="body"><div class="empty-state">No Results</div></div>`;
-    return "";
-  }
-  let inner;
-  const grid = S.mode === "apps" && S.view !== "list" ? "apps" : S.mode === "emoji" || (S.mode === "search" && RESULTS[0].kind === "emoji") ? "emoji" : S.mode === "windows" ? "layouts" : null;
-  if (grid) inner = gridHTML(grid);
-  else if (v === 2 && S.mode === "search" && !S.param) inner = groupedHTML();
-  else if (S.mode === "files" && !S.q.trim()) inner = `<div class="section">Suggestions</div><div class="grid">${RESULTS.slice(0, 5).map((it, i) => `<div class="cell${i === S.sel ? " sel" : ""}" data-i="${i}">${app(it.icon.app)}<span class="lbl">${esc(it.title)}</span></div>`).join("")}</div><div class="sepline"></div><div class="section">Recents</div>${RESULTS.slice(5).map((it, i) => rowHTML(it, i + 5)).join("")}`;
-  else inner = RESULTS.map(rowHTML).join("");
-  if (v === 4 && !grid) return `<div class="split"><div class="body">${inner}</div><div class="preview"></div></div>`;
-  return `<div class="body">${inner}</div>`;
+/** Top Hit first, then each plugin's rows together, plugins in order of their best hit. */
+function regroup(rows) {
+  if (rows.length < 2) return rows;
+  const order = [...new Set(rows.slice(1).map((r) => r.src))];
+  return [rows[0], ...order.flatMap((g) => rows.slice(1).filter((r) => r.src === g))];
 }
 function gridHTML(kind) {
   if (kind === "emoji") return `<div class="grid emoji">${RESULTS.map((it, i) => `<div class="cell${i === S.sel ? " sel" : ""}" data-i="${i}" title="${esc(it.title)}">${it.glyph}</div>`).join("")}</div>`;
@@ -686,7 +635,7 @@ function gridHTML(kind) {
 }
 function groupedHTML() {
   const groups = new Map();
-  RESULTS.forEach((it, i) => { const g = i === 0 ? "Top Hit" : it.src || "Other"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([it, i]); });
+  RESULTS.forEach((it, i) => { const g = i === 0 ? "Top Hit" : it.src === "Web" ? "Search the Web" : it.src || "Other"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push([it, i]); });
   return [...groups].map(([g, rows]) => `<div class="section">${esc(g)}</div>${rows.map(([it, i]) => rowHTML(it, i)).join("")}`).join("");
 }
 function previewHTML(it) {
@@ -735,10 +684,10 @@ function sizePanel() {
 }
 
 /* ───────── Behaviour ───────── */
-function setQuery(text) { q.value = text; S.q = text; S.sel = 0; S.chip = null; S.history = false; render(); }
-function setMode(mode) { S.mode = mode; S.q = q.value = ""; S.sel = 0; S.param = null; S.scope = null; S.chip = null; S.appCat = null; render(); q.focus(); log(`browse: ${mode}`); }
+function setQuery(text) { q.value = text; S.q = text; S.sel = 0; S.history = false; render(); }
+function setMode(mode) { S.mode = mode; S.q = q.value = ""; S.sel = 0; S.param = null; S.scope = null; S.appCat = null; render(); q.focus(); log(`view: ${mode}`); }
 function open() { body.classList.remove("closed"); S.open = true; sl.classList.remove("opening"); void sl.offsetWidth; sl.classList.add("opening"); q.focus(); q.select(); render(); }
-function close() { closeOverlays(); body.classList.add("closed"); S.open = false; S.pointer = false; }
+function close() { closeOverlays(); body.classList.add("closed"); S.open = false; }
 function back() {
   if (S.menu || S.ql || $("overlay").innerHTML) return closeOverlays();
   if (S.recording) { S.recording = false; return render(); }
@@ -759,6 +708,7 @@ function activate(it, how = "primary") {
   if (!it) return;
   log(`activate ${it.kind}: ${it.title} (${how})`);
   if (it.kind === "history") return setQuery(it.title);
+  if (it.kind === "view") return setMode(it.view);
   if (it.kind === "choice" || it.kind === "contact" && S.param) { S.param.values[curParam().k] = it.title; return nextParam(1, true); }
   if (it.kind === "choice-run") return runParams();
   if (it.sentence && !S.param) return enterParams(it);
@@ -834,12 +784,12 @@ function quickLook(it) {
 }
 
 /* ───────── Events ───────── */
-q.addEventListener("input", () => { S.q = q.value; S.sel = 0; S.chip = null; S.history = false; render(); });
+q.addEventListener("input", () => { S.q = q.value; S.sel = 0; S.history = false; render(); });
 $("sentence").addEventListener("input", (e) => {
   const i = e.target.dataset.slot; if (i === undefined) return;
   S.param.values[S.param.slots[i].k] = e.target.value;
   e.target.previousElementSibling.textContent = e.target.value || e.target.placeholder;
-  S.sel = 0; RESULTS = compute(); $("content").innerHTML = contentHTML(variant()); sizePanel();
+  S.sel = 0; render(); e.target.focus();
 });
 $("sentence").addEventListener("focusin", (e) => { const i = e.target.dataset.slot; if (i !== undefined && +i !== S.param.idx) { S.param.idx = +i; render(); } });
 
@@ -902,12 +852,6 @@ $("content").addEventListener("click", (e) => {
   const r = e.target.closest("[data-i]"); if (r) activate(RESULTS[+r.dataset.i]);
 });
 $("content").addEventListener("contextmenu", (e) => { const r = e.target.closest("[data-i]"); if (!r) return; e.preventDefault(); S.sel = +r.dataset.i; render(); showMenu(RESULTS[S.sel], e.clientX, e.clientY); });
-$("chips").addEventListener("click", (e) => {
-  const c = e.target.closest(".chip"); if (!c) return;
-  if (c.dataset.view) return setMode(c.dataset.view);
-  if (c.dataset.cat) { S.appCat = S.appCat === c.dataset.cat ? null : c.dataset.cat; S.sel = 0; return render(); }
-  if (c.dataset.chip) { S.chip = S.chip === c.dataset.chip ? null : c.dataset.chip; S.sel = 0; return render(); }
-});
 $("trail").addEventListener("click", (e) => {
   if (!e.target.closest("#more")) return;
   const r = e.target.closest("#more").getBoundingClientRect();
@@ -919,33 +863,24 @@ $("trail").addEventListener("click", (e) => {
   $("overlay").onclick = (ev) => { const mi = ev.target.closest(".mi"); if (!mi) return; const t = mi.dataset.t.replace("✓ ", ""); closeOverlays(); if (t === "Grid" || t === "List") { S.view = t.toLowerCase(); render(); } else if (t.startsWith("Clear")) { CLIP.length = 0; hud("Clipboard History Cleared", "trash"); log("clipboard cleared (mock)"); } };
 });
 $("field").addEventListener("mousedown", (e) => { if (!e.target.closest("input,button")) { e.preventDefault(); (S.param ? $("sentence").querySelector(".active input") : q).focus(); } });
-$("desktop").addEventListener("mousemove", () => { if (S.open && !S.pointer) { S.pointer = true; S.v3chips = variant() === 3; render(); } });
 $("desktop").addEventListener("mousedown", (e) => {
   if (!S.open) return open();
   if (!e.target.closest(".sl,.menu,.alert,.ql")) { if (S.menu || S.ql || $("overlay").innerHTML) return closeOverlays(); close(); }
 });
 
-/* Browse buttons */
-const BROWSE = [["apps", A_GLYPH, "Applications ⌘1"], ["files", sf("folder"), "Files ⌘2"], ["actions", sf("square.2.layers.3d"), "Actions ⌘3"], ["clipboard", sf("doc.on.doc"), "Clipboard ⌘4"]];
-$("browse").innerHTML = BROWSE.map(([m, g, tip]) => `<button class="glass" data-mode="${m}" aria-label="${tip}"><span style="width:22px;height:22px;display:grid">${g}</span><span class="tip glass">${tip}</span></button>`).join("");
-$("browse").addEventListener("click", (e) => { const b = e.target.closest("[data-mode]"); if (b) setMode(b.dataset.mode); });
-
 /* ───────── Mockup side panel ───────── */
 let logLines = [];
 function log(s) { logLines = [`${new Date().toLocaleTimeString()}  ${s}`, ...logLines].slice(0, 8); $("log").textContent = logLines.join("\n"); }
-$("variants").innerHTML = Object.entries(VARIANTS).map(([k, [n]]) => `<button data-v="${k}" class="${k === "1" ? "on" : ""}">${k} ${n}</button>`).join("");
-const setVariant = (v) => { body.dataset.variant = v; [...$("variants").children].forEach((b) => b.classList.toggle("on", b.dataset.v === String(v))); $("vdesc").innerHTML = VARIANTS[v][1]; S.v3chips = v == 3; render(); };
-$("variants").onclick = (e) => { const b = e.target.closest("[data-v]"); if (b) setVariant(b.dataset.v); };
 $("themes").onclick = (e) => { const b = e.target.closest("[data-t]"); if (!b) return; body.dataset.theme = b.dataset.t; [...$("themes").children].forEach((x) => x.classList.toggle("on", x === b)); };
 $("replay").onclick = () => { close(); setTimeout(open, 250); };
 
 const SCENES = [
-  ["Idle — keyboard open", {}], ["Pointer moved — browse buttons", { pointer: 1 }], ["Top hit + inline completion", { q: "saf" }],
+  ["Idle", {}], ["Top hit + inline completion", { q: "saf" }], ["Grouped results (many plugins)", { q: "s" }],
   ["Quick keys “sm” → sentence", { q: "sm" }], ["Send Message parameters", { q: "sm", tab: 1, fill: { Message: "when is home time" }, idx: 1 }],
   ["Quick key + argument “cl …”", { q: "cl how to boil an egg" }], ["Calculator", { q: "128*4.5 + 12" }], ["Currency", { q: "120 usd in eur" }],
   ["Units", { q: "5 km in mi" }], ["Time zones", { q: "time in tokyo" }], ["Dictionary", { q: "define serendipity" }], ["Timer", { q: "25 min" }],
-  ["Applications ⌘1 (grid)", { mode: "apps" }], ["Applications ⋯ menu", { mode: "apps", more: 1 }], ["Files ⌘2", { mode: "files" }],
-  ["Scoped search: folder ⇥", { q: "recent", tabFolder: 1, then: "invoice" }], ["Actions ⌘3", { mode: "actions" }], ["Clipboard ⌘4", { mode: "clipboard" }],
+  ["Open a view by name", { q: "clip" }], ["Applications ⌃1 (grid)", { mode: "apps" }], ["Applications ⋯ menu", { mode: "apps", more: 1 }], ["Files ⌃2 (list + preview)", { mode: "files" }],
+  ["Scoped search: folder ⇥", { q: "recent", tabFolder: 1, then: "invoice" }], ["Actions ⌃3 (list + preview)", { mode: "actions" }], ["Clipboard ⌃4 (list + preview)", { mode: "clipboard" }], ["Snippets view", { mode: "snippets" }], ["Emoji view (grid)", { mode: "emoji" }],
   ["Clipboard history in results", { q: "coleman" }], ["Snippets", { q: "snippet" }], ["Snippet by keyword", { q: ";addr" }],
   ["Quicklink with argument", { q: "gh blazer" }], ["Window management", { q: "half" }], ["Window layouts view", { mode: "windows" }],
   ["System commands", { q: "lock" }], ["Confirm (Empty Trash)", { q: "empty trash", enter: 1 }], ["Emoji picker", { q: ":" }], ["Emoji search", { q: ":fi" }],
@@ -959,7 +894,7 @@ function scene(i) {
   const [, s] = SCENES[i];
   [...$("scenes").children].forEach((b) => b.classList.toggle("on", +b.dataset.s === i));
   closeOverlays(); if (!S.open) open();
-  Object.assign(S, { pointer: !!s.pointer, mode: "search", scope: null, param: null, chip: null, history: false, qkEdit: null, recording: false, appCat: null, view: null, sel: 0, v3chips: variant() === 3 });
+  Object.assign(S, { mode: "search", scope: null, param: null, history: false, qkEdit: null, recording: false, appCat: null, view: null, sel: 0 });
   if (s.mode) setMode(s.mode); else setQuery(s.q || "");
   if (s.tabFolder) { activate(RESULTS.find((x) => x.kind === "folder"), "tab"); q.value = S.q = s.then; render(); }
   if (s.tab) { enterParams(RESULTS[0]); Object.assign(S.param.values, s.fill); S.param.idx = s.idx || 0; render(); }
@@ -1002,7 +937,7 @@ $("coverage").innerHTML = [
 
 const tick = () => ($("mbclock").textContent = new Date().toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }));
 tick(); setInterval(tick, 30000);
-setVariant(1); open(); log(window.SF ? "assets loaded" : "assets.js missing: run swift design/build-assets.swift");
+render(); open(); log(window.SF ? "assets loaded" : "assets.js missing: run swift design/build-assets.swift");
 </script>
 </body>
 </html>

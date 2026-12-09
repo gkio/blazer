@@ -14,12 +14,13 @@ use std::time::Duration;
 use arc_swap::ArcSwap;
 
 use self::metadata::{Mode, ScriptCommand};
-use self::run::{RunResult, RunSpec, percent_encode};
+use self::run::{RunResult, RunSpec};
 use crate::config::ScriptsConfig;
 use crate::model::{Action, Argument, Effect, Icon, Item, Outcome, ToastStyle};
 use crate::provider::{Host, Placement, Provider, ProviderError, ProviderInfo, Sink, Snapshot};
 use crate::query::{Haystack, Query};
 use crate::refresh::{Freshness, Refresher};
+use crate::text::percent_encode;
 use crate::watch::{Watch, expand_home, relative_to, watch};
 
 pub const ID: &str = "scripts";

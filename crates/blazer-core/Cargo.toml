@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 arc-swap = "1.9.5"
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
 fend-core = "1.5.9"
 log = "0.4.35"
 nix = { version = "0.32.0", features = ["signal", "process"] }
@@ -19,6 +20,7 @@ thiserror = "2.0.21"
 toml = "1.2.3"
 toml_edit = "0.25.21"
 unicode-normalization = "0.1.26"
+uuid = { version = "1.29.3", features = ["v4"] }
 
 [lints]
 workspace = true

@@ -165,12 +165,10 @@ final class LauncherController: NSObject {
         return results.count == 0 || (settings.behavior.compact && view.searchField.text.isEmpty && !expandedByArrow)
     }
 
-    /// Opening or closing the list animates; a different row count while
-    /// typing resizes in the same frame as the new rows, so nothing flashes.
+    /// The window takes its new height in the same frame as the new rows.
     private func resize() {
-        let expanding = isCollapsed == view.isExpanded
         view.setExpanded(!isCollapsed)
-        window.setHeight(view.preferredHeight, animated: expanding && style.animates, duration: style.animationSeconds)
+        window.setHeight(view.preferredHeight)
     }
 
     // MARK: - Query

@@ -21,7 +21,7 @@ public final class LauncherWindow: NSPanel {
         isMovable = false
         isReleasedWhenClosed = false
         hidesOnDeactivate = false
-        animationBehavior = .utilityWindow
+        animationBehavior = .none // appears and goes instantly, like Spotlight
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
         contentView = content
     }
@@ -34,20 +34,15 @@ public final class LauncherWindow: NSPanel {
         keyEquivalentHandler?(event) == true || super.performKeyEquivalent(with: event)
     }
 
-    /// Changes the height keeping the top edge fixed; the width never changes.
-    public func setHeight(_ height: CGFloat, animated: Bool, duration: Double) {
+    /// Changes the height keeping the top edge fixed; the width never
+    /// changes. Never animated: the new height lands in the same frame as
+    /// the new rows, as in Spotlight (an animated window frame makes the
+    /// content slide and the glass flicker).
+    public func setHeight(_ height: CGFloat) {
         var frame = self.frame
         guard frame.height != height else { return }
         frame.origin.y += frame.height - height
         frame.size.height = height
-        guard animated, isVisible else {
-            setFrame(frame, display: true)
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = duration
-            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            animator().setFrame(frame, display: true)
-        }
+        setFrame(frame, display: true)
     }
 }

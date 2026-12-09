@@ -60,9 +60,6 @@ public struct LauncherStyle {
 
     /// An answer row: room for the expression and the large figure.
     var answerRowHeight: CGFloat { rowHeight * 2.5 }
-
-    /// Animations are skipped when the user asked for reduced motion.
-    public var animates: Bool { animationSeconds > 0 && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 }
 
 /// How a row is drawn.

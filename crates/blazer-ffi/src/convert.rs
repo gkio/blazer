@@ -97,7 +97,7 @@ use blazer_core::model as core;
 
 use crate::types::{
     Accessory, Action, Argument, ArgumentKind, Choice, Effect, HotkeyBinding, Icon, Item, Outcome,
-    ResultSet, Section, ToastStyle,
+    ToastStyle,
 };
 
 impl From<blazer_core::EngineError> for EngineError {
@@ -115,24 +115,6 @@ impl From<blazer_core::EngineError> for EngineError {
             e @ (E::NoHotkeys { .. } | E::Provider(_)) => Self::Config {
                 message: e.to_string(),
             },
-        }
-    }
-}
-
-impl From<core::ResultSet> for ResultSet {
-    fn from(r: core::ResultSet) -> Self {
-        Self {
-            generation: r.generation,
-            sections: r.sections.into_iter().map(Into::into).collect(),
-        }
-    }
-}
-
-impl From<core::Section> for Section {
-    fn from(s: core::Section) -> Self {
-        Self {
-            title: s.title,
-            items: s.items.into_iter().map(Into::into).collect(),
         }
     }
 }

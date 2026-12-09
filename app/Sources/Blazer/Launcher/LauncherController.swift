@@ -162,9 +162,9 @@ final class LauncherController: NSObject {
     }
 
     private func apply(_ results: ResultSet) {
-        guard results.generation >= generation else { return } // a newer set is already shown
-        generation = results.generation
-        list.show(results.sections)
+        guard results.generation() >= generation else { return } // a newer set is already shown
+        generation = results.generation()
+        list.show(results)
         resize()
     }
 

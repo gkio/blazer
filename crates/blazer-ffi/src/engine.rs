@@ -6,7 +6,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use crate::convert;
-use crate::types::{Action, EngineError, HotkeyBinding, Outcome, ResultSet, Settings, Shortcut};
+use crate::results::ResultSet;
+use crate::types::{Action, EngineError, HotkeyBinding, Outcome, Settings, Shortcut};
 
 /// Callbacks from the engine to the shell. Called on a background thread.
 #[uniffi::export(with_foreign)]
@@ -48,8 +49,8 @@ impl Engine {
     }
 
     /// Results for `text`, synchronously. Cheap enough for every keystroke.
-    pub fn query(&self, text: String) -> ResultSet {
-        self.0.query(&text).into()
+    pub fn query(&self, text: String) -> Arc<ResultSet> {
+        Arc::new(self.0.query(&text).into())
     }
 
     /// Actions for an item, primary first.

@@ -13,6 +13,8 @@ let package = Package(
             dependencies: ["BlazerFFI"],
             linkerSettings: [.unsafeFlags(["-L", "../target/release"])]
         ),
+        // End-to-end query latency through the FFI, as the shell sees it.
+        .executableTarget(name: "BlazerBench", dependencies: ["BlazerCore"]),
         // The AppKit shell. UI code is main-actor isolated by default.
         .executableTarget(
             name: "Blazer",

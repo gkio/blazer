@@ -12,7 +12,10 @@ final class ResultsList: NSObject {
     private let table = NSTableView()
     private let theme: Appearance
     private let icons: IconCache
-    private(set) var items: [Item] = []
+    /// The engine's results; rows are lifted into Swift only when displayed.
+    private var results: ResultSet?
+    private var lifted: [Int: Item] = [:]
+    private var count = 0
 
     init(theme: Appearance, icons: IconCache) {
         self.theme = theme
@@ -39,27 +42,29 @@ final class ResultsList: NSObject {
     }
 
     var selectedItem: Item? { item(at: table.selectedRow) }
-    var isEmpty: Bool { items.isEmpty }
+    var isEmpty: Bool { count == 0 }
 
     /// Height that shows every row, up to `limit` rows. Row rects already
     /// include the inset style's padding; mirror the top padding below.
     func contentHeight(limit: Int) -> CGFloat {
-        scrollView.hasVerticalScroller = items.count > limit
-        guard !items.isEmpty else { return 0 }
-        let last = table.rect(ofRow: min(items.count, limit) - 1)
+        scrollView.hasVerticalScroller = count > limit
+        guard count > 0 else { return 0 }
+        let last = table.rect(ofRow: min(count, limit) - 1)
         return last.maxY + table.rect(ofRow: 0).minY
     }
 
-    func show(_ sections: [Section]) {
-        items = sections.flatMap(\.items)
+    func show(_ results: ResultSet) {
+        self.results = results
+        lifted.removeAll(keepingCapacity: true)
+        count = Int(results.count())
         table.reloadData()
-        select(items.isEmpty ? nil : 0)
+        select(count == 0 ? nil : 0)
     }
 
     /// Moves the selection by `delta`, clamped at the ends.
     func moveSelection(by delta: Int) {
-        guard !items.isEmpty else { return }
-        select(min(max(table.selectedRow + delta, 0), items.count - 1))
+        guard count > 0 else { return }
+        select(min(max(table.selectedRow + delta, 0), count - 1))
     }
 
     /// Frame of the selected row in `view`'s coordinates (anchors the actions menu).
@@ -78,11 +83,15 @@ final class ResultsList: NSObject {
     }
 
     private func item(at row: Int) -> Item? {
-        items.indices.contains(row) ? items[row] : nil
+        guard row >= 0, row < count else { return nil }
+        if let item = lifted[row] { return item }
+        let item = results?.item(index: UInt32(row))
+        lifted[row] = item
+        return item
     }
 
-    private func height(of item: Item) -> CGFloat {
-        item.subtitle == nil ? theme.rowHeight : theme.subtitleRowHeight
+    private func height(ofRow row: Int) -> CGFloat {
+        results?.hasSubtitle(index: UInt32(row)) == true ? theme.subtitleRowHeight : theme.rowHeight
     }
 
     @objc private func doubleClicked() {
@@ -91,10 +100,10 @@ final class ResultsList: NSObject {
 }
 
 extension ResultsList: NSTableViewDataSource, NSTableViewDelegate {
-    func numberOfRows(in tableView: NSTableView) -> Int { items.count }
+    func numberOfRows(in tableView: NSTableView) -> Int { count }
 
     func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
-        height(of: items[row])
+        height(ofRow: row)
     }
 
     func tableViewSelectionDidChange(_ notification: Notification) {
@@ -108,7 +117,8 @@ extension ResultsList: NSTableViewDataSource, NSTableViewDelegate {
         let id = NSUserInterfaceItemIdentifier("result")
         let cell = tableView.makeView(withIdentifier: id, owner: nil) as? ResultCell ?? ResultCell(theme: theme)
         cell.identifier = id
-        cell.configure(items[row], icon: icons.image(for: items[row].icon))
+        guard let item = item(at: row) else { return nil }
+        cell.configure(item, icon: icons.image(for: item.icon))
         cell.isSelected = row == tableView.selectedRow
         return cell
     }

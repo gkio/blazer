@@ -10,9 +10,11 @@
 
 mod convert;
 mod engine;
+mod results;
 mod types;
 
 pub use engine::{Engine, EngineListener};
+pub use results::ResultSet;
 pub use types::*;
 
 uniffi::setup_scaffolding!();

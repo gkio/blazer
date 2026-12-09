@@ -1,21 +1,15 @@
 //! Records and enums exchanged with the Swift shell.
 
-/// One snapshot of results for a query. The UI drops any set whose
-/// `generation` is older than the one it is showing.
+/// Where a section sits in a `ResultSet`'s flat item list.
 #[derive(Debug, Clone, uniffi::Record)]
-pub struct ResultSet {
-    pub generation: u64,
-    pub sections: Vec<Section>,
-}
-
-#[derive(Debug, Clone, uniffi::Record)]
-pub struct Section {
+pub struct SectionRange {
     pub title: String,
-    pub items: Vec<Item>,
+    pub start: u32,
+    pub count: u32,
 }
 
-/// A row in the list. Actions are fetched lazily with `Engine::actions`, so a
-/// keystroke only pays for what is displayed.
+/// A row in the list, materialised on demand by `ResultSet::item`. Actions
+/// are fetched lazily with `Engine::actions`.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct Item {
     /// Stable `<provider>:<id>` key: frecency, hotkeys and activation use it.

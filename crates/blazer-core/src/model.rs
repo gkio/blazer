@@ -256,6 +256,10 @@ pub enum Effect {
     ArrangeWindow {
         action: String,
     },
+    /// Re-read the settings file now and apply it.
+    ReloadConfig,
+    /// Quit Blazer.
+    Quit,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -9,5 +9,6 @@ pub mod ports;
 pub mod quicklinks;
 pub mod scripts;
 pub mod snippets;
+pub mod system;
 pub mod url;
 pub mod windows;

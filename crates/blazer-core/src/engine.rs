@@ -27,7 +27,7 @@ use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, 
 use crate::providers::windows as windows_provider;
 use crate::providers::{
     apps, calculator, clipboard, commands, glyphs, ports, quicklinks, scripts,
-    snippets as snippet_provider, url,
+    snippets as snippet_provider, system, url,
 };
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
@@ -118,6 +118,7 @@ fn build_providers(
     host: &Arc<dyn Host>,
     snippets: &Arc<Snippets>,
     clipboard: &Arc<ClipboardStore>,
+    config_path: &Path,
 ) -> Vec<Box<dyn Provider>> {
     let p = &config.providers;
     let keyword_weight = config.ranking.keyword_weight;
@@ -147,6 +148,11 @@ fn build_providers(
         )),
         Box::new(windows_provider::WindowsProvider::new(&p.windows)),
         Box::new(url::UrlProvider::new(&p.url)),
+        Box::new(system::SystemProvider::new(
+            &p.system,
+            keyword_weight,
+            config_path,
+        )),
         Box::new(ports::PortsProvider::new(
             &p.ports,
             ports::Settings::from_config(&p.ports, keyword_weight),
@@ -262,7 +268,13 @@ impl Engine {
         snippets.set_clipboard_history(Some(
             Arc::clone(&clipboard) as Arc<dyn snippets::ClipboardHistory>
         ));
-        let providers = Arc::new(build_providers(&config, &host, &snippets, &clipboard));
+        let providers = Arc::new(build_providers(
+            &config,
+            &host,
+            &snippets,
+            &clipboard,
+            config_path,
+        ));
         let r = &config.ranking;
         let frecency = Frecency::open(
             &data_dir.join(FRECENCY_FILE),
@@ -360,6 +372,7 @@ impl Engine {
                 &self.host,
                 &self.snippets,
                 &self.clipboard,
+                &self.config_path,
             ))
         };
         self.catalog

@@ -358,6 +358,31 @@ confirm_kill = false
 title_format = "{port}  {name}"
 subtitle_format = "PID {pid} · {protocol} · {address}"
 
+[providers.system]
+weight = 1.0
+section_title = "Blazer"
+kind = "Command"
+
+# Blazer's own commands; remove one to hide it. `command` is "open-config"
+# (the settings file, created if missing), "reload-config" or "quit".
+[[providers.system.commands]]
+command = "open-config"
+title = "Blazer Settings"
+keywords = "preferences configuration config"
+icon = "file:/System/Applications/System Settings.app"
+
+[[providers.system.commands]]
+command = "reload-config"
+title = "Reload Blazer"
+keywords = "reload configuration refresh"
+icon = "arrow.clockwise"
+
+[[providers.system.commands]]
+command = "quit"
+title = "Quit Blazer"
+keywords = "exit close"
+icon = "power"
+
 [providers.commands]
 section_title = "Commands"
 # Root items that open a scoped provider (Clipboard History, Emoji...).

@@ -190,6 +190,10 @@ pub enum Effect {
     ArrangeWindow {
         action: String,
     },
+    /// Re-read the settings file now and apply it (as when it's saved).
+    ReloadConfig,
+    /// Quit Blazer.
+    Quit,
 }
 
 /// How a scope's items are presented.

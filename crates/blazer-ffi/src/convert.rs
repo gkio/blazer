@@ -267,6 +267,8 @@ impl From<core::Effect> for Effect {
                 action_title,
             },
             core::Effect::ArrangeWindow { action } => Self::ArrangeWindow { action },
+            core::Effect::ReloadConfig => Self::ReloadConfig,
+            core::Effect::Quit => Self::Quit,
         }
     }
 }

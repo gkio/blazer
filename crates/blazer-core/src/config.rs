@@ -163,6 +163,7 @@ pub struct ProvidersConfig {
     pub quicklinks: QuicklinksConfig,
     pub url: UrlConfig,
     pub ports: PortsConfig,
+    pub system: crate::providers::system::SystemConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

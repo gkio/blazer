@@ -1248,3 +1248,36 @@ fn kill_port_finds_a_listening_process_by_port_and_stops_it() {
         "{item:?}"
     );
 }
+
+#[test]
+fn blazer_commands_are_found_in_root_search() {
+    let f = Fixture::new();
+    let first = |q: &str| {
+        f.engine
+            .query(q)
+            .materialised()
+            .into_iter()
+            .flat_map(|s| s.items)
+            .next()
+            .map(|i| i.key)
+    };
+    assert_eq!(
+        (
+            first("blazer settings"),
+            first("reload blazer"),
+            first("quit blazer")
+        ),
+        (
+            Some("system:open-config".to_owned()),
+            Some("system:reload-config".to_owned()),
+            Some("system:quit".to_owned())
+        )
+    );
+}
+
+#[test]
+fn quit_asks_the_shell_to_quit() {
+    let f = Fixture::new();
+    let outcome = f.engine.activate("system:quit", "run", &[]).unwrap();
+    assert_eq!(outcome.effects, vec![blazer_core::model::Effect::Quit]);
+}

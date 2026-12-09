@@ -56,6 +56,12 @@ impl Query {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tier {
     Fuzzy,
+    /// The query appears contiguously inside a word ("ar" → Safari).
+    Substring,
+    /// The query's first letter starts a word and the rest follow in order
+    /// ("ar" → Activity Monitor). Raycast and Spotlight both rank these above
+    /// mid-word substrings.
+    Anchored,
     /// The query is a prefix of the initials ("vsc" → Visual Studio Code).
     Acronym,
     /// The query is a prefix of a word after the first.
@@ -114,10 +120,33 @@ impl Haystack {
             Tier::WordPrefix
         } else if self.initials.starts_with(query) {
             Tier::Acronym
+        } else if self.is_anchored(query) {
+            Tier::Anchored
+        } else if self.folded.contains(query) {
+            Tier::Substring
         } else {
             Tier::Fuzzy
         }
     }
+}
+
+impl Haystack {
+    fn is_anchored(&self, query: &str) -> bool {
+        let Some(first) = query.chars().next() else {
+            return false;
+        };
+        let rest = &query[first.len_utf8()..];
+        word_starts(&self.folded).any(|start| {
+            self.folded[start..].starts_with(first)
+                && is_subsequence(rest, &self.folded[start + first.len_utf8()..])
+        })
+    }
+}
+
+/// Whether every character of `needle` appears in `haystack`, in order.
+fn is_subsequence(needle: &str, haystack: &str) -> bool {
+    let mut remaining = haystack.chars();
+    needle.chars().all(|c| remaining.any(|h| h == c))
 }
 
 /// Byte offsets where words start: the beginning, and any alphanumeric
@@ -196,8 +225,18 @@ mod tests {
     }
 
     #[test]
+    fn letters_following_a_word_start_match_anchored() {
+        assert_eq!(tier("Activity Monitor", "ar"), Some(Tier::Anchored));
+    }
+
+    #[test]
+    fn contiguous_letters_inside_a_word_match_substring() {
+        assert_eq!(tier("Safari", "ar"), Some(Tier::Substring));
+    }
+
+    #[test]
     fn scattered_letters_match_fuzzy() {
-        assert_eq!(tier("Activity Monitor", "atvm"), Some(Tier::Fuzzy));
+        assert_eq!(tier("Safari", "fr"), Some(Tier::Fuzzy));
     }
 
     #[test]

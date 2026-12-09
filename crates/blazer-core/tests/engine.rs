@@ -139,6 +139,23 @@ fn prefix_matches_rank_before_fuzzy_matches() {
     assert_eq!(&titles[..2], ["Arc", "Archive Utility"]);
 }
 
+/// Raycast and Spotlight both rank "Activity Monitor" (starts at a word)
+/// above "Safari" (mid-word) for "ar".
+#[test]
+fn word_anchored_matches_rank_before_mid_word_ones() {
+    let titles = Fixture::new().titles("ar");
+    let position = |t: &str| {
+        titles
+            .iter()
+            .position(|x| x == t)
+            .unwrap_or_else(|| panic!("{t} missing from {titles:?}"))
+    };
+    assert!(
+        position("Activity Monitor") < position("Safari"),
+        "{titles:?}"
+    );
+}
+
 #[test]
 fn exact_match_ranks_first() {
     assert_eq!(Fixture::new().titles("safari")[0], "Safari");

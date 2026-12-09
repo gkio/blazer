@@ -288,6 +288,27 @@ pinned_label = "Pinned"
 text_icon = "doc.text"
 link_icon = "link"
 
+[providers.quicklinks]
+weight = 1.0
+section_title = "Quicklinks"
+kind = "Quicklink"
+icon = "link"
+argument_label = "Argument"
+
+# Each link is a root item. `link` is a URL, deep link or path; placeholders
+# such as {argument name="query"}, {clipboard} or {date} are filled in when it
+# opens (values are URL-encoded for URLs and deep links, as typed for paths).
+# Optional: open_with = "<bundle id or app path>", icon = "<SF Symbol>".
+[[providers.quicklinks.links]]
+name = "Search Google"
+link = "https://www.google.com/search?q={argument name=\"query\"}"
+icon = "magnifyingglass"
+
+[[providers.quicklinks.links]]
+name = "Search GitHub"
+link = "https://github.com/search?q={argument name=\"query\"}"
+icon = "chevron.left.forwardslash.chevron.right"
+
 [providers.commands]
 section_title = "Commands"
 # Root items that open a scoped provider (Clipboard History, Emoji...).

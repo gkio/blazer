@@ -103,5 +103,25 @@ pub enum RepData {
     Blob(String),
 }
 
+/// `{clipboard offset=N}` in snippets and quicklinks: the Nth most recent
+/// copied text, newest first. Pinned clips are kept, not recent copies, so
+/// they are skipped.
+impl crate::snippets::ClipboardHistory for ClipboardStore {
+    fn text(&self, offset: usize) -> Option<String> {
+        let index = self.index();
+        let entry = index
+            .entries
+            .iter()
+            .filter(|e| !e.pinned && e.has_plain_text)
+            .nth(offset)?;
+        self.contents(entry.id, true)?
+            .into_iter()
+            .find_map(|representation| match representation.data {
+                crate::model::RepresentationData::Text(text) => Some(text),
+                crate::model::RepresentationData::File(path) => std::fs::read_to_string(path).ok(),
+            })
+    }
+}
+
 #[cfg(test)]
 mod tests;

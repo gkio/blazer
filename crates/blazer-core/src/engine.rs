@@ -26,7 +26,8 @@ use crate::model::{Action, Effect, Outcome, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::windows as windows_provider;
 use crate::providers::{
-    apps, calculator, clipboard, commands, glyphs, scripts, snippets as snippet_provider,
+    apps, calculator, clipboard, commands, glyphs, quicklinks, scripts,
+    snippets as snippet_provider,
 };
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
@@ -145,6 +146,12 @@ fn build_providers(
             glyphs::Settings::from_config(&p.glyphs, keyword_weight),
         )),
         Box::new(windows_provider::WindowsProvider::new(&p.windows)),
+        Box::new(quicklinks::QuicklinksProvider::new(
+            &p.quicklinks,
+            config.placeholders.date_formats(),
+            Some(Arc::clone(clipboard) as Arc<dyn snippets::ClipboardHistory>),
+            Arc::clone(snippets),
+        )),
         Box::new(snippet_provider::SnippetsProvider::new(
             &p.snippets,
             Arc::clone(snippets),
@@ -244,6 +251,9 @@ impl Engine {
             &data_dir.join(CLIPBOARD_DIR),
             &config.providers.clipboard,
         )?);
+        snippets.set_clipboard_history(Some(
+            Arc::clone(&clipboard) as Arc<dyn snippets::ClipboardHistory>
+        ));
         let providers = Arc::new(build_providers(&config, &host, &snippets, &clipboard));
         let r = &config.ranking;
         let frecency = Frecency::open(

@@ -397,3 +397,42 @@ fn files_outside_the_spool_are_never_touched() {
     store.capture(spooled_capture(1, data), 2_000);
     assert!(outside.path().exists() && store.index().entries.is_empty());
 }
+
+#[test]
+fn history_text_counts_back_from_the_newest_copy() {
+    use crate::snippets::ClipboardHistory;
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    store.capture(text(1, "older"), 1_001);
+    store.capture(text(2, "newer"), 1_002);
+    assert_eq!(
+        (
+            store.text(0).as_deref(),
+            store.text(1).as_deref(),
+            store.text(2)
+        ),
+        (Some("newer"), Some("older"), None)
+    );
+}
+
+#[test]
+fn history_text_skips_pinned_clips() {
+    use crate::snippets::ClipboardHistory;
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    store.capture(text(1, "pinned"), 1_001);
+    let pinned = store.index().entries[0].id;
+    store.set_pinned(pinned, true, 1_002);
+    store.capture(text(2, "recent"), 1_003);
+    assert_eq!(store.text(0).as_deref(), Some("recent"));
+}
+
+#[test]
+fn history_text_reads_long_text_from_its_file() {
+    use crate::snippets::ClipboardHistory;
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let long = "x".repeat(config().inline_text_max_bytes * 2);
+    store.capture(text(1, &long), 1_001);
+    assert_eq!(store.text(0), Some(long));
+}

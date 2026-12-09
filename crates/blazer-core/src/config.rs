@@ -160,6 +160,7 @@ pub struct ProvidersConfig {
     pub windows: crate::windows::WindowsConfig,
     pub snippets: SnippetsConfig,
     pub clipboard: ClipboardConfig,
+    pub quicklinks: QuicklinksConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -289,6 +290,32 @@ pub struct ClipboardConfig {
     pub pinned_label: String,
     pub text_icon: String,
     pub link_icon: String,
+}
+
+/// Quicklinks: named URL, deep-link or path templates.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuicklinksConfig {
+    pub weight: f32,
+    pub section_title: String,
+    pub kind: String,
+    /// SF Symbol for links without their own icon.
+    pub icon: String,
+    /// Label for unnamed `{argument}`s, followed by their position.
+    pub argument_label: String,
+    #[serde(default)]
+    pub links: Vec<QuicklinkConfig>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct QuicklinkConfig {
+    pub name: String,
+    /// The template: a URL, deep link or path with placeholders.
+    pub link: String,
+    /// Bundle id or path of the app to open it with.
+    pub open_with: Option<String>,
+    pub icon: Option<String>,
 }
 
 /// Root commands that open a provider's scope.

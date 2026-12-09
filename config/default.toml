@@ -50,8 +50,12 @@ max_results = 50
 # Most items listed or found inside a scope (Clipboard History, Emoji...).
 scope_max_results = 2000
 # Section titles.
+# Spotlight-style sections: the best result alone under top_hit_title, then
+# one section per provider (its section_title), ordered by its best result.
+# false: a single section titled results_title.
+group_by_provider = true
+top_hit_title = "Top Hit"
 results_title = "Results"
-calculator_title = "Calculator"
 
 # Default formats for {date}, {time}, {datetime} and {day} in snippets and
 # quicklinks, as ICU patterns (yyyy MM dd EEEE HH mm ...; 'quoted' = literal).
@@ -75,6 +79,7 @@ frecency_write_delay_ms = 2000
 keyword_weight = 0.8
 
 [providers.apps]
+section_title = "Applications"
 weight = 1.0
 kind = "Application"
 max_depth = 4
@@ -98,6 +103,7 @@ watch_debounce_ms = 500
 rescan_after_seconds = 300
 
 [providers.calculator]
+section_title = "Calculator"
 weight = 1.0
 kind = "Calculator"
 icon = "plus.forwardslash.minus"
@@ -107,6 +113,7 @@ timeout_ms = 50
 aliases = { plus = "+", minus = "-", times = "*", "multiplied by" = "*", "divided by" = "/", "over" = "/" }
 
 [providers.scripts]
+section_title = "Script Commands"
 weight = 1.0
 kind = "Script Command"
 # Shown for scripts without @blazer.icon.
@@ -125,6 +132,7 @@ watch_debounce_ms = 500
 rescan_after_seconds = 300
 
 [providers.commands]
+section_title = "Commands"
 # Root items that open a scoped provider (Clipboard History, Emoji...).
 weight = 1.0
 kind = "Command"

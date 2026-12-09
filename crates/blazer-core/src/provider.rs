@@ -18,6 +18,8 @@ pub struct ProviderInfo {
     pub id: &'static str,
     /// Multiplies match scores; from the provider's config.
     pub weight: f32,
+    /// Title of the section the provider's results are grouped under.
+    pub section_title: String,
     /// Items are transient (calculator answers): no usage history.
     pub ephemeral: bool,
     /// Action a global hotkey runs, if the provider's items can have one.

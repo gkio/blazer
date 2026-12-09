@@ -43,6 +43,7 @@ pub struct Settings {
     pub timeout: Duration,
     pub max_output_bytes: usize,
     pub kind: String,
+    pub section_title: String,
     pub default_icon: String,
     pub keyword_weight: f32,
 }
@@ -58,6 +59,7 @@ impl Settings {
             timeout: Duration::from_secs(config.timeout_seconds),
             max_output_bytes: config.max_output_bytes,
             kind: config.kind.clone(),
+            section_title: config.section_title.clone(),
             default_icon: config.icon.clone(),
             keyword_weight,
         }
@@ -165,6 +167,7 @@ impl ScriptsProvider {
             info: ProviderInfo {
                 id: ID,
                 weight,
+                section_title: settings.section_title.clone(),
                 ephemeral: false,
                 hotkey_action: Some(RUN),
                 scope: None,

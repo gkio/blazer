@@ -31,6 +31,7 @@ impl CalculatorProvider {
             info: ProviderInfo {
                 id: ID,
                 weight: config.weight,
+                section_title: config.section_title.clone(),
                 ephemeral: true,
                 hotkey_action: None,
                 scope: None,

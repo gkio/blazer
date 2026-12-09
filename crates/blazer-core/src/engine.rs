@@ -21,7 +21,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
-use crate::model::{Accessory, Action, Effect, Outcome, ResultSet, Section, ToastStyle};
+use crate::model::{Accessory, Action, Effect, Item, Outcome, ResultSet, Section, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
 use crate::providers::{apps, calculator, commands, scripts};
 use crate::query::{Matcher, Query};
@@ -89,13 +89,8 @@ impl Catalog {
         Some((provider.as_ref(), id))
     }
 
-    /// Title of the section a provider's pinned results go in.
-    fn pinned_title(&self, provider: usize) -> String {
-        if self.providers[provider].info().id == calculator::ID {
-            self.config.search.calculator_title.clone()
-        } else {
-            String::new()
-        }
+    fn section_title(&self, provider: usize) -> String {
+        self.providers[provider].info().section_title.clone()
     }
 }
 
@@ -353,7 +348,8 @@ impl Engine {
         } else {
             self.rank(hits, &snapshots, &catalog, limit);
         }
-        let sections = Self::materialise(hits.drain(..), &snapshots, &catalog);
+        let grouped = scope.is_none() && catalog.config.search.group_by_provider;
+        let sections = Self::materialise(hits.drain(..), &snapshots, &catalog, grouped);
         ResultSet {
             generation,
             sections,
@@ -527,12 +523,19 @@ impl Engine {
 
     /// Resolve ranked hits into sections: each provider's pinned results in
     /// their own section, then one section for everything ranked.
+    /// Resolve ranked hits into sections: pinned answers first, each in
+    /// its provider's section. Then, when `grouped`, the single best result
+    /// as the top hit followed by one section per provider in the order of
+    /// its best remaining result; otherwise one results section. Items keep
+    /// their ranked order within a section.
     fn materialise(
         hits: impl Iterator<Item = Hit>,
         snapshots: &[Option<Arc<dyn Snapshot>>],
         catalog: &Catalog,
+        grouped: bool,
     ) -> Vec<Section> {
-        let mut sections: Vec<(Option<usize>, Section)> = Vec::new();
+        let mut pinned: Vec<(usize, Section)> = Vec::new();
+        let mut ranked: Vec<(usize, Item)> = Vec::new();
         for hit in hits {
             let item = match hit.source {
                 HitSource::Lazy(local) => snapshots[hit.provider]
@@ -544,25 +547,49 @@ impl Engine {
             if let Some(&shortcut) = catalog.hotkeys.get(&item.key) {
                 item.accessories.push(Accessory::Hotkey { shortcut });
             }
-            let id = matches!(hit.placement, Placement::Pinned(_)).then_some(hit.provider);
-            if sections.last().is_none_or(|(last, _)| *last != id) {
-                let title = match id {
-                    Some(provider) => catalog.pinned_title(provider),
-                    None => catalog.config.search.results_title.clone(),
-                };
-                sections.push((
-                    id,
-                    Section {
-                        title,
-                        items: Vec::new(),
-                    },
+            if !matches!(hit.placement, Placement::Pinned(_)) {
+                ranked.push((hit.provider, item));
+            } else if let Some((_, section)) = pinned.last_mut().filter(|(p, _)| *p == hit.provider)
+            {
+                section.items.push(item);
+            } else {
+                pinned.push((
+                    hit.provider,
+                    section(catalog.section_title(hit.provider), item),
                 ));
             }
-            if let Some((_, section)) = sections.last_mut() {
-                section.items.push(item);
+        }
+        let mut sections: Vec<Section> = pinned.into_iter().map(|(_, s)| s).collect();
+        let search = &catalog.config.search;
+        if !grouped {
+            if !ranked.is_empty() {
+                sections.push(Section {
+                    title: search.results_title.clone(),
+                    items: ranked.into_iter().map(|(_, item)| item).collect(),
+                });
+            }
+            return sections;
+        }
+        let mut ranked = ranked.into_iter();
+        if let Some((_, top)) = ranked.next() {
+            sections.push(section(search.top_hit_title.clone(), top));
+        }
+        let mut groups: Vec<(usize, Section)> = Vec::new();
+        for (provider, item) in ranked {
+            match groups.iter_mut().find(|(p, _)| *p == provider) {
+                Some((_, group)) => group.items.push(item),
+                None => groups.push((provider, section(catalog.section_title(provider), item))),
             }
         }
-        sections.into_iter().map(|(_, section)| section).collect()
+        sections.extend(groups.into_iter().map(|(_, s)| s));
+        sections
+    }
+}
+
+fn section(title: String, first: Item) -> Section {
+    Section {
+        title,
+        items: vec![first],
     }
 }
 

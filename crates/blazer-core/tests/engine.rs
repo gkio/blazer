@@ -246,6 +246,54 @@ fn calculator_answer_is_pinned_in_its_own_section() {
     );
 }
 
+fn section_titles(f: &Fixture, query: &str) -> Vec<(String, Vec<String>)> {
+    f.engine
+        .query(query)
+        .sections
+        .into_iter()
+        .map(|s| (s.title, s.items.into_iter().map(|i| i.title).collect()))
+        .collect()
+}
+
+#[test]
+fn root_results_start_with_a_single_top_hit() {
+    let sections = section_titles(&Fixture::new(), "safari");
+    assert_eq!(
+        sections[0],
+        ("Top Hit".to_owned(), vec!["Safari".to_owned()])
+    );
+}
+
+#[test]
+fn remaining_results_are_grouped_by_provider_in_order_of_their_best_hit() {
+    // "a": an app is the top hit; the other apps (prefix matches) outrank
+    // the only script ("Say Hello", a mid-word match), so they come first.
+    let sections = section_titles(&Fixture::new(), "a");
+    let titles: Vec<&str> = sections.iter().map(|(t, _)| t.as_str()).collect();
+    assert_eq!(titles, ["Top Hit", "Applications", "Script Commands"]);
+}
+
+#[test]
+fn pinned_answers_stay_above_the_top_hit() {
+    let titles: Vec<String> = section_titles(&Fixture::new(), "1+2")
+        .into_iter()
+        .map(|(title, _)| title)
+        .collect();
+    assert_eq!(titles.first().map(String::as_str), Some("Calculator"));
+}
+
+#[test]
+fn grouping_can_be_turned_off() {
+    let f = Fixture::new();
+    append(&f.config_path(), "[search]\ngroup_by_provider = false\n");
+    f.engine.reload().unwrap();
+    let titles: Vec<String> = section_titles(&f, "sa")
+        .into_iter()
+        .map(|(t, _)| t)
+        .collect();
+    assert_eq!(titles, ["Results"]);
+}
+
 #[test]
 fn app_names_are_not_calculated() {
     assert!(

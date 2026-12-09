@@ -35,6 +35,7 @@ pub struct Settings {
     pub exclude: HashSet<String>,
     pub max_depth: usize,
     pub kind: String,
+    pub section_title: String,
     pub keyword_weight: f32,
     /// Lowercase bundle-identifier segments too generic to be an alias.
     pub ignored_id_segments: HashSet<String>,
@@ -48,6 +49,7 @@ impl Settings {
             exclude: config.exclude.iter().cloned().collect(),
             max_depth: config.max_depth,
             kind: config.kind.clone(),
+            section_title: config.section_title.clone(),
             keyword_weight,
             ignored_id_segments: config
                 .ignored_id_segments
@@ -133,6 +135,7 @@ pub struct AppsProvider {
 impl AppsProvider {
     /// Index now, then keep the index fresh in the background.
     pub fn new(settings: Settings, weight: f32, freshness: Freshness, host: Arc<dyn Host>) -> Self {
+        let section_title = settings.section_title.clone();
         let index = Arc::new(ArcSwap::from_pointee(scan(&settings)));
         let watched = settings.directories.clone();
         let refresh = {
@@ -153,6 +156,7 @@ impl AppsProvider {
             info: ProviderInfo {
                 id: ID,
                 weight,
+                section_title,
                 ephemeral: false,
                 hotkey_action: Some(TOGGLE),
                 scope: None,
@@ -355,6 +359,7 @@ mod tests {
             exclude: HashSet::new(),
             max_depth: 2,
             kind: "Application".into(),
+            section_title: "Applications".into(),
             keyword_weight: 0.8,
             ignored_id_segments: HashSet::from(["app".to_owned()]),
         }

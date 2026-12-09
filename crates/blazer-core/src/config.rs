@@ -112,8 +112,9 @@ pub struct AppearanceConfig {
 pub struct SearchConfig {
     pub max_results: usize,
     pub scope_max_results: usize,
+    pub group_by_provider: bool,
+    pub top_hit_title: String,
     pub results_title: String,
-    pub calculator_title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -158,6 +159,7 @@ pub struct ProvidersConfig {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppsConfig {
+    pub section_title: String,
     pub weight: f32,
     pub kind: String,
     pub max_depth: usize,
@@ -172,6 +174,7 @@ pub struct AppsConfig {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CalculatorConfig {
+    pub section_title: String,
     pub weight: f32,
     pub kind: String,
     pub icon: String,
@@ -183,6 +186,7 @@ pub struct CalculatorConfig {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CommandsConfig {
+    pub section_title: String,
     pub weight: f32,
     pub kind: String,
 }
@@ -190,6 +194,7 @@ pub struct CommandsConfig {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScriptsConfig {
+    pub section_title: String,
     pub weight: f32,
     pub kind: String,
     pub max_depth: usize,

@@ -73,6 +73,7 @@ impl CommandsProvider {
             info: ProviderInfo {
                 id: ID,
                 weight: config.weight,
+                section_title: config.section_title.clone(),
                 ephemeral: false,
                 hotkey_action: Some(OPEN),
                 scope: None,

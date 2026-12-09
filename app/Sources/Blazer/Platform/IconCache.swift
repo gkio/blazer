@@ -40,7 +40,8 @@ final class IconCache {
         return NSImage(size: size, flipped: false) { rect in
             let font = NSFont.systemFont(ofSize: rect.height * 0.8)
             let text = emoji as NSString
-            let attributes: [NSAttributedString.Key: Any] = [.font: font]
+            // Drawn when displayed, so monochrome symbols (☰ ☽) follow light/dark.
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
             let bounds = text.size(withAttributes: attributes)
             text.draw(at: NSPoint(x: rect.midX - bounds.width / 2, y: rect.midY - bounds.height / 2), withAttributes: attributes)
             return true

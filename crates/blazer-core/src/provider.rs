@@ -40,6 +40,11 @@ pub struct Scope {
     /// Also search the items from the root search.
     pub in_root: bool,
     pub layout: ScopeLayout,
+    /// How many recently used items come first when browsing; 0 keeps the
+    /// provider's order.
+    pub recents: usize,
+    /// Running an item keeps the launcher open in this scope (pick several).
+    pub keep_open: bool,
 }
 
 /// Where a hit is placed, before any score comparison.

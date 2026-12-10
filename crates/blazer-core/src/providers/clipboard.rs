@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::clipboard::{ClipIndex, ClipboardStore, ID, Kind};
+use crate::color::Rgba;
 use crate::config::{ClipboardConfig, ClipboardPreviewConfig, ClipboardSearch};
 use crate::model::{Accessory, Action, Detail, DetailValue, Effect, Icon, Item, Outcome, Preview};
 use crate::provider::{
@@ -18,6 +19,11 @@ use crate::text::format_bytes;
 const PASTE: &str = "paste";
 const COPY: &str = "copy";
 const PASTE_PLAIN: &str = "paste-plain";
+const PASTE_HEX: &str = "paste-hex";
+const PASTE_RGB: &str = "paste-rgb";
+const PASTE_HSL: &str = "paste-hsl";
+const PASTE_PATHS: &str = "paste-paths";
+const OPEN_LINK: &str = "open-link";
 const PIN: &str = "pin";
 const UNPIN: &str = "unpin";
 const DELETE: &str = "delete";
@@ -34,6 +40,7 @@ struct Look {
     link: String,
     image: String,
     files: String,
+    color: String,
     pinned: String,
     text_icon: String,
     link_icon: String,
@@ -56,6 +63,7 @@ impl Look {
             Kind::Link => &self.link,
             Kind::Image => &self.image,
             Kind::Files => &self.files,
+            Kind::Color => &self.color,
         }
     }
 }
@@ -98,6 +106,7 @@ impl Snapshot for View {
         let icon = match entry.kind {
             Kind::Image => preview().map(|path| Icon::Image { path }),
             Kind::Files => preview().map(|path| Icon::File { path }),
+            Kind::Color => entry.color.map(swatch),
             Kind::Link | Kind::Text => None,
         }
         .unwrap_or_else(|| {
@@ -160,6 +169,8 @@ impl ClipboardProvider {
                     icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
+                    recents: 0,
+                    keep_open: config.keep_open,
                 }),
             },
             store,
@@ -169,6 +180,7 @@ impl ClipboardProvider {
                 link: config.link_label.clone(),
                 image: config.image_label.clone(),
                 files: config.files_label.clone(),
+                color: config.color_label.clone(),
                 pinned: config.pinned_label.clone(),
                 text_icon: config.text_icon.clone(),
                 link_icon: config.link_icon.clone(),
@@ -177,6 +189,17 @@ impl ClipboardProvider {
             }),
             host,
         }
+    }
+
+    /// The colour of colour clip `id`, from the published index.
+    fn color(&self, id: &str) -> Option<Rgba> {
+        let id: u64 = id.parse().ok()?;
+        self.store
+            .index()
+            .entries
+            .iter()
+            .find(|e| e.id == id)?
+            .color
     }
 
     fn changed(&self) -> Outcome {
@@ -205,6 +228,18 @@ impl Provider for ClipboardProvider {
             Action::new(PASTE, PASTE_TITLE, "doc.on.clipboard"),
             Action::new(COPY, "Copy to Clipboard", "doc.on.doc"),
         ];
+        match entry.kind {
+            Kind::Color => actions.extend([
+                Action::new(PASTE_HEX, "Paste as HEX", "number"),
+                Action::new(PASTE_RGB, "Paste as RGB", "paintpalette"),
+                Action::new(PASTE_HSL, "Paste as HSL", "circle.lefthalf.filled"),
+            ]),
+            Kind::Link => actions.push(Action::new(OPEN_LINK, "Open Link", "safari")),
+            Kind::Files => {
+                actions.push(Action::new(PASTE_PATHS, "Paste as Paths", "text.alignleft"));
+            }
+            Kind::Text | Kind::Image => {}
+        }
         if entry.has_plain_text && entry.kind != Kind::Files {
             actions.push(Action::new(
                 PASTE_PLAIN,
@@ -236,6 +271,8 @@ impl Provider for ClipboardProvider {
             });
         let (characters, words) = clip.counts.unzip();
         let size = matches!(clip.kind, Kind::Image | Kind::Files).then_some(clip.bytes);
+        let color = self.color(id);
+        let format = |f: fn(Rgba) -> String| color.map(|c| DetailValue::Text(f(c)));
         let rows = [
             (&labels.source, source),
             (
@@ -250,6 +287,9 @@ impl Provider for ClipboardProvider {
                     .map(|size| DetailValue::Text(dimensions(&labels.dimensions_format, "", size))),
             ),
             (&labels.size, size.map(DetailValue::Bytes)),
+            (&labels.hex, format(Rgba::hex)),
+            (&labels.rgb, format(Rgba::rgb)),
+            (&labels.hsl, format(Rgba::hsl)),
             (&labels.copies, Some(DetailValue::Number(clip.copies))),
             (
                 &labels.last_copied,
@@ -289,6 +329,42 @@ impl Provider for ClipboardProvider {
                     Effect::Paste { content }
                 };
                 Ok(Outcome::dismiss(vec![effect]))
+            }
+            PASTE_HEX | PASTE_RGB | PASTE_HSL => {
+                let color = self.color(id).ok_or_else(unknown)?;
+                let text = match action {
+                    PASTE_HEX => color.hex(),
+                    PASTE_RGB => color.rgb(),
+                    _ => color.hsl(),
+                };
+                self.store.touch(clip, now());
+                self.host.invalidated();
+                Ok(Outcome::dismiss(vec![Effect::paste_text(text)]))
+            }
+            PASTE_PATHS => {
+                // The files' paths, one per line, as plain text (a terminal
+                // gets paths it can use; Finder's copy pastes the files).
+                let paths = self
+                    .store
+                    .details(clip, usize::MAX)
+                    .filter(|c| c.kind == Kind::Files)
+                    .and_then(|c| c.text)
+                    .ok_or_else(unknown)?;
+                self.store.touch(clip, now());
+                self.host.invalidated();
+                Ok(Outcome::dismiss(vec![Effect::paste_text(paths)]))
+            }
+            OPEN_LINK => {
+                let url = self
+                    .store
+                    .details(clip, usize::MAX)
+                    .filter(|c| c.kind == Kind::Link)
+                    .and_then(|c| c.text)
+                    .ok_or_else(unknown)?;
+                Ok(Outcome::dismiss(vec![Effect::Open {
+                    target: url.trim().to_owned(),
+                    app: None,
+                }]))
             }
             PIN | UNPIN => {
                 if !self.store.set_pinned(clip, action == PIN, now()) {
@@ -345,6 +421,21 @@ fn contains_words(query: &Query, haystack: &Haystack, score: f32) -> Option<Matc
         score,
         length: 0,
     })
+}
+
+fn swatch(color: Rgba) -> Icon {
+    let Rgba {
+        red,
+        green,
+        blue,
+        alpha,
+    } = color;
+    Icon::Color {
+        red,
+        green,
+        blue,
+        alpha,
+    }
 }
 
 /// Position in the history as a score in `(0, 1]`: newest is highest.

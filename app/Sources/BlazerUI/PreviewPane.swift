@@ -117,12 +117,10 @@ public final class PreviewPane: NSView {
 }
 
 /// label ········ [icon] value, every other row on a quiet rounded fill.
-private final class DetailRow: NSView {
-    private let striped: Bool
-
+private final class DetailRow: RoundedFill {
     init(_ detail: PreviewDetail, striped: Bool, style: LauncherStyle) {
-        self.striped = striped
-        super.init(frame: .zero)
+        super.init(corners: .fixed(8))
+        fill = striped ? .quaternarySystemFill : nil
         let name = NSTextField(labelWithString: detail.label)
         name.font = style.subtitleFont
         name.textColor = .secondaryLabelColor
@@ -152,19 +150,7 @@ private final class DetailRow: NSView {
             row.topAnchor.constraint(equalTo: topAnchor),
             row.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
-        wantsLayer = true
         setAccessibilityElement(true)
         setAccessibilityLabel("\(detail.label): \(detail.value)")
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.cornerRadius = 8
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = striped ? NSColor.quaternarySystemFill.cgColor : nil
     }
 }

@@ -1,6 +1,7 @@
 import AppKit
 import BlazerCore
 import BlazerUI
+import UniformTypeIdentifiers
 
 /// Performs the side effects the engine asks for that only AppKit can do.
 final class EffectPerformer {
@@ -33,6 +34,8 @@ final class EffectPerformer {
             hud.show(text)
         case let .toast(_, title, message):
             hud.show([title, message].compactMap(\.self).joined(separator: " — "))
+        case .showDesktop:
+            Desktop.toggle()
         case .quit:
             NSApp.terminate(nil) // applicationWillTerminate restores the Hyper key
         case .setQuery, .recordHotkey, .confirm, .enterScope, .arrangeWindow, .reloadConfig:
@@ -92,6 +95,31 @@ final class EffectPerformer {
     }
 }
 
+/// macOS's own Show Desktop.
+private enum Desktop {
+    private typealias Send = @convention(c) (CFString, Int32) -> Void
+
+    /// Private API, looked up by name so that a macOS without it still runs
+    /// Blazer. (-2 is RTLD_DEFAULT, which Swift doesn't import.)
+    private static let send = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CoreDockSendNotification").map { unsafeBitCast($0, to: Send.self) }
+
+    /// Moves every window aside, or back. One message to the Dock (about
+    /// 20 µs, however many windows there are), where minimising each window
+    /// would cost a round trip and an animation apiece.
+    static func toggle() {
+        if let send {
+            send("com.apple.showdesktop.awake" as CFString, 0)
+            return
+        }
+        // Slower (it starts a process), but public: Mission Control with "1".
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.arguments = ["1"]
+        NSWorkspace.shared.openApplication(at: URL(filePath: "/System/Applications/Mission Control.app"), configuration: configuration) { _, error in
+            if let error { log.error("show desktop failed: \(error.localizedDescription, privacy: .public)") }
+        }
+    }
+}
+
 /// Writes engine content to the general pasteboard.
 enum Pasteboard {
     /// Marks Blazer's own writes, so clipboard history can tell them apart.
@@ -120,8 +148,38 @@ enum Pasteboard {
                 }
             }
         }
+        if files.isEmpty, let image = imageFile(content) {
+            main.setString(image.absoluteString, forType: .fileURL)
+        }
         main.setString("", forType: marker)
         pasteboard.writeObjects([main] + files)
+    }
+
+    /// Terminals paste only text, or a file's path (Ghostty, Terminal,
+    /// iTerm2), so a bare image pastes nothing there; as a path, Claude Code
+    /// and other terminal apps attach it. Finder and screenshots offer an
+    /// image the same way: its data and a file holding it.
+    private static func imageFile(_ content: [Representation]) -> URL? {
+        let image = content.lazy.compactMap { representation -> (URL, UTType)? in
+            guard case let .file(path) = representation.data,
+                  let type = UTType(representation.uti), type.conforms(to: .image) else { return nil }
+            return (URL(filePath: path), type)
+        }.first
+        guard let (blob, type) = image else { return nil }
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appending(path: Bundle.main.bundleIdentifier ?? "blazer").appending(path: "pasted-images")
+        // Blob names are content hashes: the name is stable per image.
+        let file = folder.appending(path: "image-\(blob.lastPathComponent.prefix(8)).\(type.preferredFilenameExtension ?? "png")")
+        do {
+            // ponytail: one image at a time; the app reads it on paste.
+            try? manager.removeItem(at: folder)
+            try manager.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try manager.copyItem(at: blob, to: file) // An APFS clone: instant, and the blob stays private.
+            return file
+        } catch {
+            log.error("image file not written: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
     }
 }
 

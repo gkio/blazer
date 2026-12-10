@@ -7,7 +7,8 @@ import BlazerUI
 final class EngineResults: ResultListSource {
     let count: Int
     let generation: UInt64
-    /// Rows of calculator sections: answers. Found once per set by lifting
+    let sections: [ResultSection]
+    /// Rows of answer sections (calculator, work hours). Found once per set by lifting
     /// each section's first item, a handful of rows, never every row.
     private let answers: IndexSet
     private let set: ResultSet
@@ -21,11 +22,18 @@ final class EngineResults: ResultListSource {
         self.hyperGlyph = hyperGlyph
         generation = set.generation()
         count = Int(set.count())
-        answers = set.sections().reduce(into: IndexSet()) { rows, section in
+        let ranges = set.sections()
+        sections = ranges.map { ResultSection(title: $0.title, rows: Int($0.start)..<Int($0.start + $0.count)) }
+        answers = ranges.reduce(into: IndexSet()) { rows, section in
             let range = Int(section.start)..<Int(section.start + section.count)
-            if !range.isEmpty, set.item(index: section.start)?.key.hasPrefix("calculator:") == true { rows.insert(integersIn: range) }
+            if !range.isEmpty, let key = set.item(index: section.start)?.key, Self.answerProviders.contains(where: key.hasPrefix) {
+                rows.insert(integersIn: range)
+            }
         }
     }
+
+    /// Providers whose results are answers: the figure large, centered.
+    private static let answerProviders = ["calculator:", "workhours:"]
 
     func item(at index: Int) -> Item? {
         guard index >= 0, index < count else { return nil }

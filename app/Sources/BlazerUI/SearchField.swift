@@ -11,7 +11,7 @@ import AppKit
 /// placeholder names the view.
 public final class SearchField: NSStackView {
     /// The query field; the container is its delegate.
-    public let field = NSTextField()
+    public let field: NSTextField = PlainTextField()
     /// ↩ in an argument pill.
     public var onSubmit: (() -> Void)?
     /// The ‹ button, shown inside a view.
@@ -20,12 +20,14 @@ public final class SearchField: NSStackView {
     private let placeholder: String
     private let searchSymbol: String
     private let leading = NSButton()
-    private var isScoped = false
+    private var leadingSymbol = Leading.search
     private let font: NSFont
     private let iconSize: CGFloat
     private let argumentIcon = NSImageView()
     private var pills: [ArgumentPill] = []
     private let spacer = NSView()
+    /// The running AI Command's icon and title, after the leading symbol.
+    private let token = TokenView()
     private lazy var queryWidth = field.widthAnchor.constraint(equalToConstant: 0)
 
     public init(style: LauncherStyle) {
@@ -45,7 +47,7 @@ public final class SearchField: NSStackView {
         leading.setContentHuggingPriority(.required, for: .horizontal)
         // One slot for both ‹ and the magnifier, so the text never shifts.
         leading.widthAnchor.constraint(equalToConstant: ceil(font.pointSize * 1.15)).isActive = true
-        setScoped(false)
+        setLeading(.search)
 
         field.isBordered = false
         field.drawsBackground = false
@@ -73,7 +75,8 @@ public final class SearchField: NSStackView {
         // instead of pulling it in to fit the text.
         setHuggingPriority(.defaultLow, for: .horizontal)
         edgeInsets = NSEdgeInsets(top: 0, left: style.paddingX, bottom: 0, right: style.paddingX)
-        for view in [leading, field, argumentIcon, spacer] { addArrangedSubview(view) }
+        token.isHidden = true
+        for view in [leading, token, field, argumentIcon, spacer] { addArrangedSubview(view) }
         setPlaceholder(nil)
     }
 
@@ -88,18 +91,40 @@ public final class SearchField: NSStackView {
         }
     }
 
-    /// Inside a view the leading symbol is a ‹ back button; at the root, the
-    /// search symbol (inert).
-    public func setScoped(_ scoped: Bool) {
-        isScoped = scoped
-        let name = scoped ? "chevron.backward" : searchSymbol
-        leading.image = NSImage(systemSymbolName: name, accessibilityDescription: scoped ? String(localized: "Back") : nil)
-        leading.toolTip = scoped ? String(localized: "Back") : nil
-        leading.setAccessibilityElement(scoped)
+    /// Shows `title` (with `icon`) as a token before the field, as an AI
+    /// Command does; `nil` removes it.
+    public func setToken(_ title: String?, icon: NSImage?) {
+        token.isHidden = title == nil
+        token.show(title ?? "", icon: icon, font: font)
+        leading.isHidden = title != nil // the token's own icon says what this is
+    }
+
+    /// What the symbol before the query is.
+    public enum Leading {
+        /// The search symbol (inert), at the root.
+        case search
+        /// A ‹ back button, inside a view.
+        case back
+        /// The assistant's sparkle (inert), in Quick AI.
+        case assistant
+    }
+
+    public func setLeading(_ symbol: Leading) {
+        leadingSymbol = symbol
+        let name = switch symbol {
+        case .search: searchSymbol
+        case .back: "chevron.backward"
+        case .assistant: "sparkle"
+        }
+        let isBack = symbol == .back
+        leading.image = NSImage(systemSymbolName: name, accessibilityDescription: isBack ? String(localized: "Back") : nil)
+        leading.contentTintColor = symbol == .assistant ? .systemPurple : .secondaryLabelColor
+        leading.toolTip = isBack ? String(localized: "Back") : nil
+        leading.setAccessibilityElement(isBack)
     }
 
     @objc private func backClicked() {
-        if isScoped { onBack?() }
+        if leadingSymbol == .back { onBack?() }
     }
 
     /// Shows `text` as the placeholder, or the configured one with `nil`.
@@ -205,3 +230,36 @@ private extension NSControl {
     var currentEditorOrSelf: NSResponder { currentEditor() ?? self }
 }
 
+/// [✦ Explain in Russian]: an icon and a title on a tinted pill.
+private final class TokenView: RoundedFill {
+    private let icon = NSImageView()
+    private let label = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(corners: .fixed(9))
+        fill = NSColor.systemPurple.withAlphaComponent(0.22)
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        let stack = NSStackView(views: [icon, label])
+        stack.spacing = 7
+        stack.edgeInsets = NSEdgeInsets(top: 4, left: 6, bottom: 4, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 20),
+            icon.heightAnchor.constraint(equalToConstant: 20),
+        ])
+        setContentHuggingPriority(.required, for: .horizontal)
+    }
+
+    func show(_ title: String, icon image: NSImage?, font: NSFont) {
+        label.stringValue = title
+        label.font = NSFontManager.shared.convert(font, toSize: (font.pointSize * 0.62).rounded())
+        icon.image = image
+        icon.isHidden = image == nil
+        setAccessibilityLabel(title)
+    }
+}

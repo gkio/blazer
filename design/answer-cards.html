@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — calculator answer card options</title>
+<script src="assets.js"></script>
+<style>
+:root{--font:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--accent:#007aff}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);-webkit-font-smoothing:antialiased;background:#1c1c1e;color:#e5e5ea;padding:28px}
+h1{font-size:20px;margin-bottom:4px}
+p.lead{color:#98989d;font-size:13px;margin-bottom:22px}
+.variant{display:grid;grid-template-columns:200px 1fr 1fr;gap:18px;align-items:start;margin-bottom:26px}
+.variant h2{font-size:15px;padding-top:30px}
+.variant h2 small{display:block;font-weight:400;color:#98989d;font-size:12px;margin-top:4px;line-height:1.4}
+.desk{border-radius:16px;padding:18px;background:linear-gradient(115deg,#c9cfe3,#dcd6cf 45%,#6fa8ef 46%,#1f6be8)}
+.dark .desk{background:linear-gradient(115deg,#1b1f2e,#262434 45%,#173a86 46%,#061846)}
+.light{--fg:rgba(0,0,0,.85);--fg2:rgba(0,0,0,.5);--fg3:rgba(0,0,0,.3);--fill:rgba(0,0,0,.05);--fill2:rgba(0,0,0,.09);--sel:rgba(0,0,0,.08);--sep:rgba(0,0,0,.1)}
+.dark{--fg:rgba(255,255,255,.92);--fg2:rgba(255,255,255,.55);--fg3:rgba(255,255,255,.3);--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.13);--sel:rgba(255,255,255,.13);--sep:rgba(255,255,255,.12);--accent:#0a84ff}
+.panel{border-radius:26px;overflow:hidden;backdrop-filter:blur(14px) saturate(190%);background:rgba(255,255,255,.42);box-shadow:0 12px 30px rgba(0,20,60,.18),inset 0 0 0 .5px rgba(255,255,255,.8);color:var(--fg)}
+.dark .panel{background:rgba(28,30,38,.55);box-shadow:0 12px 30px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.2)}
+.field{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;font-size:26px}
+.field .mg{width:26px;height:26px;color:var(--fg2)}
+.divider{height:1px;background:var(--sep);margin:0 18px}
+.body{padding:8px}
+.row{display:flex;align-items:center;gap:14px;height:56px;padding:0 10px;border-radius:18px}
+.row.sel{background:var(--sel)}
+.row img{width:32px;height:32px}
+.txt{flex:1;display:flex;flex-direction:column}.t{font-size:17px}.s{font-size:13px;color:var(--fg2)}
+.chip{font-size:15px;color:var(--fg2);background:var(--fill2);border-radius:8px;padding:3px 9px}
+.hint{font-size:13px;color:var(--fg2)}
+/* 1 — Two-sided card (Raycast) */
+.card1{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:150px;border-radius:18px;background:var(--sel)}
+.card1 .side{display:flex;flex-direction:column;align-items:center;gap:14px}
+.card1 .v{font-size:34px;font-weight:600}
+.card1 .arrow{font-size:20px;color:var(--fg2);height:100%;display:flex;align-items:center;border-left:1px solid var(--sep);border-right:1px solid var(--sep);padding:0 14px}
+/* 2 — Big Spotlight row */
+.card2{display:flex;align-items:center;gap:16px;height:84px;padding:0 14px;border-radius:18px;background:var(--sel)}
+.card2 img{width:44px;height:44px}
+.card2 .v{font-size:30px;font-weight:500}
+/* 3 — Centered answer, expression above */
+.card3{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:140px;border-radius:18px;background:var(--sel)}
+.card3 .e{font-size:15px;color:var(--fg2)}
+.card3 .v{font-size:40px;font-weight:300}
+/* 4 — Compact two-column row */
+.card4{display:flex;align-items:center;gap:14px;height:56px;padding:0 10px;border-radius:18px;background:var(--sel)}
+.card4 .a,.card4 .b{flex:1;display:flex;align-items:baseline;gap:8px;font-size:19px}
+.card4 .b{justify-content:flex-end}
+.card4 .u{font-size:13px;color:var(--fg2)}
+/* 5 — Conversion grid */
+.card5{border-radius:18px;background:var(--sel);padding:14px 16px}
+.card5 .main{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.card5 .main .v{font-size:30px;font-weight:500}
+.card5 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.card5 .cell{background:var(--fill);border-radius:10px;padding:8px 10px}
+.card5 .cell b{display:block;font-size:15px;font-weight:500}
+.card5 .cell span{font-size:12px;color:var(--fg2)}
+</style>
+</head>
+<body>
+<h1>Calculator answer — pick one</h1>
+<p class="lead">Query “12 cm”. Same glass panel and rows as the approved prototype; the answer sits where the first row would be, followed by normal results. Light and dark.</p>
+<div id="list"></div>
+<script>
+const A = window.APPS || {}, SF = window.SF || {};
+const sym = (n) => `<span class="mg" style="display:inline-block;background:currentColor;-webkit-mask:url(${SF[n] || ""}) center/contain no-repeat"></span>`;
+const cards = [
+  ["1 — Two-sided card", "Raycast's layout: value and unit on each side of an arrow, unit names as chips.",
+   `<div class="card1"><div class="side"><span class="v">12 cm</span><span class="chip">Centimeters</span></div><div class="arrow">→</div><div class="side"><span class="v">4.7244 in</span><span class="chip">Inches</span></div></div>`],
+  ["2 — Big Spotlight row", "A taller row in Spotlight's style: answer as the title, the conversion as the subtitle.",
+   `<div class="card2"><img src="${A.Calculator || ""}" alt=""><span class="txt"><span class="v">4.7244 inches</span><span class="s">12 centimeters =</span></span><span class="chip">↩ Copy</span></div>`],
+  ["3 — Centered answer", "Expression small above, answer large and light below, like the Calculator app's display.",
+   `<div class="card3"><span class="e">12 cm =</span><span class="v">4.7244 in</span><span class="hint">↩ Copy · ⌘↩ Paste</span></div>`],
+  ["4 — Compact two-column row", "A normal-height row: input on the left, answer on the right, units in secondary text.",
+   `<div class="card4"><img src="${A.Calculator || ""}" style="width:32px;height:32px" alt=""><span class="a">12<span class="u">centimeters</span></span><span class="hint">→</span><span class="b">4.7244<span class="u">inches</span></span></div>`],
+  ["5 — Answer with related units", "The answer plus nearby units at a glance; each tile copies its value.",
+   `<div class="card5"><div class="main"><span class="v">4.7244 in</span><span class="hint">12 cm =</span></div><div class="grid"><div class="cell"><b>0.3937</b><span>feet</span></div><div class="cell"><b>120</b><span>millimeters</span></div><div class="cell"><b>0.12</b><span>meters</span></div><div class="cell"><b>0.1312</b><span>yards</span></div></div></div>`],
+];
+const panel = (card) => `<div class="desk"><div class="panel"><div class="field">${sym("magnifyingglass")}<span>12 cm</span></div><div class="divider"></div><div class="body">${card}
+  <div class="row"><img src="${A.Calculator || ""}" alt=""><span class="txt"><span class="t">Calculator</span><span class="s">Application</span></span><span class="chip">⌘2</span></div></div></div></div>`;
+document.getElementById("list").innerHTML = cards.map(([title, note, card]) =>
+  `<section class="variant"><h2>${title}<small>${note}</small></h2><div class="light">${panel(card)}</div><div class="dark">${panel(card)}</div></section>`).join("");
+</script>
+</body>
+</html>

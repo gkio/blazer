@@ -443,14 +443,18 @@ fn apply_offset(mut when: DateTime<Local>, offset: &str) -> Result<DateTime<Loca
         let amount: i64 = body[..body.len() - unit.len_utf8()]
             .parse()
             .map_err(|_| invalid())?;
-        let signed = sign * amount;
+        // A typed offset can be any size: every step is checked, never panics.
+        let signed = amount.checked_mul(sign).ok_or_else(invalid)?;
+        let shift = |delta: Option<Duration>| delta.and_then(|d| when.checked_add_signed(d));
         when = match unit {
-            'm' => when + Duration::minutes(signed),
-            'h' => when + Duration::hours(signed),
-            'd' => when + Duration::days(signed),
+            'm' => shift(Duration::try_minutes(signed)).ok_or_else(invalid)?,
+            'h' => shift(Duration::try_hours(signed)).ok_or_else(invalid)?,
+            'd' => shift(Duration::try_days(signed)).ok_or_else(invalid)?,
             'M' | 'y' => {
-                let months = u32::try_from(amount * if unit == 'y' { 12 } else { 1 })
-                    .map_err(|_| invalid())?;
+                let months = amount
+                    .checked_mul(if unit == 'y' { 12 } else { 1 })
+                    .and_then(|months| u32::try_from(months).ok())
+                    .ok_or_else(invalid)?;
                 if sign < 0 {
                     when.checked_sub_months(Months::new(months))
                 } else {
@@ -608,6 +612,24 @@ mod tests {
             text("{date format=\"yyyy-MM-dd\" offset=\"+1M -2d\"}"),
             "2027-01-07"
         );
+    }
+
+    #[test]
+    fn offsets_past_the_calendar_are_errors_not_panics() {
+        for offset in [
+            "+999999999999d",
+            "+100000000d",
+            "--9223372036854775808m",
+            "+999999999999999999y",
+        ] {
+            assert!(
+                matches!(
+                    render(&format!("{{date offset=\"{offset}\"}}"), &[]),
+                    Err(RenderError::InvalidOffset(_))
+                ),
+                "{offset}"
+            );
+        }
     }
 
     #[test]

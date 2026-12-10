@@ -13,6 +13,8 @@ let package = Package(
             dependencies: ["BlazerFFI"],
             linkerSettings: [.unsafeFlags(["-L", "../target/release"])]
         ),
+        // The assistant's calendar access (EventKit), shipped inside Blazer.app.
+        .executableTarget(name: "BlazerCalendar", swiftSettings: [.defaultIsolation(MainActor.self)]),
         // End-to-end query latency through the FFI, as the shell sees it.
         .executableTarget(name: "BlazerBench", dependencies: ["BlazerCore"]),
         // The UI kit: presentational AppKit views fed plain values. It cannot
@@ -24,11 +26,15 @@ let package = Package(
                 .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
             ]
         ),
+        // Push-to-talk dictation (hold Right ⌘). Self-contained: no engine, no
+        // UI kit. It runs its own audio, socket and Accessibility queues, so it
+        // stays in Swift 5 mode without main-actor isolation by default.
+        .target(name: "BlazerDictation", swiftSettings: [.swiftLanguageMode(.v5)]),
         // The AppKit shell: containers that map the engine onto BlazerUI.
         // UI code is main-actor isolated by default.
         .executableTarget(
             name: "Blazer",
-            dependencies: ["BlazerCore", "BlazerUI"],
+            dependencies: ["BlazerCore", "BlazerUI", "BlazerDictation"],
             // Command icons (bundled:<name> in the config).
             resources: [.copy("Resources/Icons")],
             swiftSettings: [

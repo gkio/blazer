@@ -30,6 +30,9 @@ const OPEN: &str = "open";
 const COPY: &str = "copy";
 const OPEN_TITLE: &str = "Open Quicklink";
 const COPY_TITLE: &str = "Copy Link";
+/// What rows of Blazer's own deep links say, as built-in commands do.
+const COMMAND_KIND: &str = "Command";
+
 /// Separates the link name from the typed text in a quickrun key.
 const TEXT_SEPARATOR: char = '\u{1f}';
 
@@ -164,12 +167,14 @@ impl Snapshot for Catalog {
 
     fn resolve(&self, local: u32) -> Option<Item> {
         let link = self.0.links.get(local as usize)?;
-        Some(link.item(
-            link.key.clone(),
-            link.source.clone(),
-            &self.0.kind,
-            link.arguments.clone(),
-        ))
+        // Blazer's own deep links (`blazer://chat`) are commands of the app:
+        // the row says so instead of showing the link.
+        let (subtitle, kind) = if is_own_command(&link.source) {
+            (COMMAND_KIND.to_owned(), COMMAND_KIND)
+        } else {
+            (link.source.clone(), self.0.kind.as_str())
+        };
+        Some(link.item(link.key.clone(), subtitle, kind, link.arguments.clone()))
     }
 
     fn has_subtitle(&self, _: u32) -> bool {
@@ -418,9 +423,21 @@ fn encoding_for(link: &str) -> Encoding {
     }
 }
 
+/// A link to Blazer itself (`blazer://ai`), rather than to a site or app.
+fn is_own_command(source: &str) -> bool {
+    source.starts_with("blazer://")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_blazer_links_are_own_commands() {
+        assert!(is_own_command("blazer://chat"));
+        assert!(!is_own_command("https://blazer.dev/chat"));
+        assert!(!is_own_command("things:///add?title={argument}"));
+    }
 
     #[test]
     fn web_links_are_url_encoded() {

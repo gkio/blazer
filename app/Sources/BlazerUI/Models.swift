@@ -95,10 +95,23 @@ public enum RowAccessory: Equatable {
     case keycap(String)
 }
 
+/// Consecutive rows under one title.
+public struct ResultSection {
+    public var title: String
+    public var rows: Range<Int>
+
+    public init(title: String, rows: Range<Int>) {
+        self.title = title
+        self.rows = rows
+    }
+}
+
 /// Rows on demand: the list asks only for the rows it displays, so a source
 /// can keep thousands of results without converting them.
 public protocol ResultListSource: AnyObject {
     var count: Int { get }
+    /// Every row in order, grouped; shown as headers by the grid.
+    var sections: [ResultSection] { get }
     func row(at index: Int) -> ResultRow?
     /// Row height without building the row.
     func hasSubtitle(at index: Int) -> Bool

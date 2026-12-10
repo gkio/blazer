@@ -19,7 +19,10 @@ enum FrameTiming {
         let observer = CFRunLoopObserverCreateWithHandler(nil, CFRunLoopActivity.beforeWaiting.rawValue, false, CFIndex.max) { _, _ in
             signposter.endInterval(name, state)
             let elapsed = ContinuousClock.now - start
-            timing.debug("\(name, privacy: .public) \(elapsed.formatted(.units(allowed: [.microseconds], width: .narrow)), privacy: .public)")
+            // Milliseconds with fractions: a whole count of microseconds gets a
+            // grouping separator, which is a period in Greek-region formats
+            // ("154.369μs" for 154 ms).
+            timing.debug("\(name, privacy: .public) \(elapsed.formatted(.units(allowed: [.milliseconds], width: .narrow, fractionalPart: .show(length: 2))), privacy: .public)")
         }
         CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     }

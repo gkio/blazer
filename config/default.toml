@@ -58,6 +58,8 @@ scope_max_results = 2000
 group_by_provider = false
 top_hit_title = "Top Hit"
 results_title = "Results"
+# Above the items used last, in views that list them first (Emoji & Symbols).
+recents_title = "Recently Used"
 
 # Default formats for {date}, {time}, {datetime} and {day} in snippets and
 # quicklinks, as ICU patterns (yyyy MM dd EEEE HH mm ...; 'quoted' = literal).
@@ -119,6 +121,68 @@ timeout_ms = 50
 # Word operators rewritten before evaluation.
 aliases = { plus = "+", minus = "-", times = "*", "multiplied by" = "*", "divided by" = "/", "over" = "/" }
 
+# "100 usd to eur", "50 gbp in jpy". Rates come from the European Central
+# Bank (daily, ~30 currencies) and the UN Treasury (monthly, the rest), and
+# are downloaded only when a conversion needs them, then kept on disk.
+[providers.calculator.currency]
+enabled = true
+max_age_hours = 12
+retry_after_minutes = 15
+decimals = 2
+# A bare amount ("10 usd", "$10") is shown in this currency; "" turns it off.
+default = "EUR"
+
+# "now + 3 weeks", "days until dec 25", "time in tokyo", "3pm london" (in
+# local time), "3pm london in new york", "3pm london new york".
+[providers.calculator.dates]
+enabled = true
+# strftime patterns.
+date_format = "%a, %-d %b %Y"
+# 12-hour clock ("3:05 PM"); "%H:%M" for 24-hour.
+time_format = "%-I:%M %p"
+# Zone names beyond the IANA cities ("tokyo", "new york"): lowercase name =
+# IANA zone. Abbreviations are ambiguous (IST, CST); these are the common
+# readings, override as needed.
+[providers.calculator.dates.zones]
+utc = "UTC"
+gmt = "Etc/GMT"
+pst = "America/Los_Angeles"
+pdt = "America/Los_Angeles"
+mst = "America/Denver"
+mdt = "America/Denver"
+cst = "America/Chicago"
+cdt = "America/Chicago"
+est = "America/New_York"
+edt = "America/New_York"
+bst = "Europe/London"
+cet = "Europe/Paris"
+cest = "Europe/Paris"
+eet = "Europe/Athens"
+eest = "Europe/Athens"
+msk = "Europe/Moscow"
+ist = "Asia/Kolkata"
+jst = "Asia/Tokyo"
+kst = "Asia/Seoul"
+hkt = "Asia/Hong_Kong"
+sgt = "Asia/Singapore"
+aest = "Australia/Sydney"
+aedt = "Australia/Sydney"
+nzst = "Pacific/Auckland"
+"san francisco" = "America/Los_Angeles"
+seattle = "America/Los_Angeles"
+"washington" = "America/New_York"
+boston = "America/New_York"
+miami = "America/New_York"
+austin = "America/Chicago"
+dallas = "America/Chicago"
+beijing = "Asia/Shanghai"
+delhi = "Asia/Kolkata"
+"new delhi" = "Asia/Kolkata"
+mumbai = "Asia/Kolkata"
+bangalore = "Asia/Kolkata"
+munich = "Europe/Berlin"
+"tel aviv" = "Asia/Jerusalem"
+
 [providers.scripts]
 section_title = "Script Commands"
 weight = 1.0
@@ -149,6 +213,9 @@ icon = "bundled:emoji-symbols"
 in_root = false
 # How the scope shows its items: "list", "grid" or "preview" (list + preview).
 layout = "grid"
+# true: running an item keeps the launcher open, so you can pick several; Esc
+# or a click elsewhere closes it.
+keep_open = true
 include_symbols = true
 # 0 = default yellow; 1-5 = light to dark, applied when pasting or copying.
 skin_tone = 0
@@ -168,6 +235,9 @@ icon = "bundled:snippets"
 in_root = false
 # How the scope shows its items: "list", "grid" or "preview" (list + preview).
 layout = "preview"
+# true: running an item keeps the launcher open, so you can pick several; Esc
+# or a click elsewhere closes it.
+keep_open = false
 # TOML files with [[snippets]] tables: name, keyword, text, and optionally
 # word, propagate_case, apps, exclude_apps.
 directories = ["~/.config/blazer/snippets"]
@@ -216,6 +286,9 @@ icon = "bundled:clipboard-history"
 in_root = false
 # How the scope shows its items: "list", "grid" or "preview" (list + preview).
 layout = "preview"
+# true: running an item keeps the launcher open, so you can pick several; Esc
+# or a click elsewhere closes it.
+keep_open = false
 # macOS has no public pasteboard-change notification, and Blazer never polls.
 # The shell checks NSPasteboard.changeCount only after events that can copy
 # (⌘C/⌘X, mouse up, app switch, opening the history, wake). Apps write the
@@ -299,6 +372,8 @@ text_label = "Text"
 link_label = "Link"
 image_label = "Image"
 files_label = "Files"
+# Text that is one CSS colour literal (#1e90ff, rgb(…), hsl(…)).
+color_label = "Color"
 pinned_label = "Pinned"
 text_icon = "doc.text"
 link_icon = "link"
@@ -316,6 +391,9 @@ words = "Words"
 dimensions = "Dimensions"
 dimensions_format = "{width}×{height}"
 size = "Size"
+hex = "HEX"
+rgb = "RGB"
+hsl = "HSL"
 copies = "Times Copied"
 last_copied = "Last Copied"
 
@@ -362,6 +440,9 @@ placeholder = "Search by port, process or PID"
 icon = "network"
 in_root = false
 layout = "list"
+# true: running an item keeps the launcher open, so you can pick several; Esc
+# or a click elsewhere closes it.
+keep_open = false
 kind = "Port"
 # The list is read from the system when queried and older than this; never
 # on a timer. Reading takes a few milliseconds.
@@ -379,8 +460,15 @@ weight = 1.0
 section_title = "Blazer"
 kind = "Command"
 
-# Blazer's own commands; remove one to hide it. `command` is "open-config"
-# (the settings file, created if missing), "reload-config" or "quit".
+# Built-in commands; remove one to hide it. `command` is "show-desktop" (again
+# to bring the windows back), "open-config" (the settings file, created if
+# missing), "reload-config" or "quit".
+[[providers.system.commands]]
+command = "show-desktop"
+title = "Show Desktop"
+keywords = "minimize all"
+icon = "menubar.dock.rectangle"
+
 [[providers.system.commands]]
 command = "open-config"
 title = "Blazer Settings"

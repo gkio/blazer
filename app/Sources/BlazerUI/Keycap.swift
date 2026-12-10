@@ -1,52 +1,45 @@
 import AppKit
 
 /// A chip as Spotlight shows quick keys on result rows ("sm", "⌥S", "⌘1"):
-/// a label on a rounded system fill.
-final class Keycap: NSView {
+/// a label on a rounded system fill. Sized and laid out by frames, like the
+/// rows it sits in.
+final class Keycap: RoundedFill {
     private let label: NSTextField
+    private let padding: CGFloat
+    /// Chips narrower than this widen to it (a column of ⌘-numbers).
+    var minimumWidth: CGFloat = 0 {
+        didSet { invalidateIntrinsicContentSize() }
+    }
 
     var text: String {
         get { label.stringValue }
         set {
+            guard newValue != label.stringValue else { return }
             label.stringValue = newValue
             setAccessibilityLabel(newValue)
+            invalidateIntrinsicContentSize()
+            needsLayout = true
         }
     }
 
     init(_ text: String, font: NSFont) {
         label = NSTextField(labelWithString: text)
-        super.init(frame: .zero)
+        padding = font.pointSize / 2
+        super.init(corners: .ratio(1 / 4))
         label.font = font
         label.textColor = .secondaryLabelColor
-        label.translatesAutoresizingMaskIntoConstraints = false
         addSubview(label)
-        let padding = font.pointSize / 2
-        NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: padding),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -padding),
-            label.topAnchor.constraint(equalTo: topAnchor, constant: padding / 2),
-            label.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -padding / 2),
-        ])
-        wantsLayer = true
         setAccessibilityLabel(text)
     }
 
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    // Corners follow the chip's own height; colors resolve per appearance.
-    override func updateLayer() {
-        layer?.cornerRadius = bounds.height / 4
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
+    override var intrinsicContentSize: NSSize {
+        let text = label.intrinsicContentSize
+        return NSSize(width: max(text.width + padding * 2, minimumWidth), height: text.height + padding)
     }
 
-    // The radius depends on the height: redraw only when that changes.
-    override func setFrameSize(_ newSize: NSSize) {
-        let resized = newSize.height != frame.height
-        super.setFrameSize(newSize)
-        if resized { needsDisplay = true }
+    override func layout() {
+        super.layout()
+        let inner = bounds.insetBy(dx: padding, dy: padding / 2)
+        label.frame = backingAlignedRect(label.frame(forAlignmentRect: inner), options: .alignAllEdgesNearest)
     }
 }

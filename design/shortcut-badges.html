@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — ⌘-number badge options</title>
+<script src="assets.js"></script>
+<style>
+:root{--font:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--accent:#007aff}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);-webkit-font-smoothing:antialiased;background:#1c1c1e;color:#e5e5ea;padding:28px}
+h1{font-size:20px;margin-bottom:4px}
+p.lead{color:#98989d;font-size:13px;margin-bottom:22px}
+.variant{display:grid;grid-template-columns:200px 1fr 1fr;gap:18px;align-items:center;margin-bottom:22px}
+.variant h2{font-size:15px}
+.variant h2 small{display:block;font-weight:400;color:#98989d;font-size:12px;margin-top:4px;line-height:1.4}
+.desk{border-radius:16px;padding:18px;background:linear-gradient(115deg,#c9cfe3,#dcd6cf 45%,#6fa8ef 46%,#1f6be8)}
+.dark .desk{background:linear-gradient(115deg,#1b1f2e,#262434 45%,#173a86 46%,#061846)}
+.panel{border-radius:26px;padding:8px;backdrop-filter:blur(14px) saturate(190%);background:rgba(255,255,255,.42);box-shadow:0 12px 30px rgba(0,20,60,.18),inset 0 0 0 .5px rgba(255,255,255,.8)}
+.dark .panel{background:rgba(28,30,38,.55);box-shadow:0 12px 30px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.2)}
+.light{--fg:rgba(0,0,0,.85);--fg2:rgba(0,0,0,.5);--fg3:rgba(0,0,0,.3);--fill:rgba(0,0,0,.06);--fill2:rgba(0,0,0,.09);--sel:rgba(0,0,0,.08)}
+.dark{--fg:rgba(255,255,255,.92);--fg2:rgba(255,255,255,.55);--fg3:rgba(255,255,255,.3);--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.13);--sel:rgba(255,255,255,.13);--accent:#0a84ff}
+.row{display:flex;align-items:center;gap:14px;height:56px;padding:0 10px;border-radius:18px;color:var(--fg)}
+.row.sel{background:var(--sel)}
+.row img{width:32px;height:32px}
+.txt{flex:1;display:flex;flex-direction:column}
+.t{font-size:17px}.s{font-size:13px;color:var(--fg2)}
+/* 1 — Quick-key chip (Spotlight's "sm"), bigger */
+.v1 .k{font-size:15px;color:var(--fg2);background:var(--fill2);border-radius:8px;padding:3px 9px;min-width:38px;text-align:center}
+/* 2 — Chip, emphasised when selected */
+.v2 .k{font-size:15px;color:var(--fg2);background:var(--fill);border-radius:8px;padding:3px 9px;min-width:38px;text-align:center}
+.v2 .sel .k{background:var(--accent);color:#fff}
+/* 3 — Separate keycaps ⌘ + 1 */
+.v3 .k{display:flex;gap:4px}
+.v3 .k span{font-size:14px;color:var(--fg2);background:var(--fill2);border-radius:6px;min-width:24px;height:24px;display:grid;place-items:center;box-shadow:inset 0 -1px 0 var(--fill2)}
+/* 4 — Accent-tinted badge */
+.v4 .k{font-size:15px;font-weight:500;color:var(--accent);background:color-mix(in srgb,var(--accent) 16%,transparent);border-radius:8px;padding:3px 9px;min-width:38px;text-align:center}
+/* 5 — Plain on rows, chip on selection */
+.v5 .k{font-size:15px;color:var(--fg3);padding:3px 9px;min-width:38px;text-align:center}
+.v5 .sel .k{color:var(--fg);background:var(--fill2);border-radius:8px}
+</style>
+</head>
+<body>
+<h1>⌘-number badge — pick one</h1>
+<p class="lead">Same rows as the approved prototype (56 pt, 17 pt titles). Each option shows the selected row and two normal rows, in light and dark.</p>
+<div id="list"></div>
+<script>
+const A = window.APPS || {};
+const V = [
+  ["1 — Quick-key chip", "Spotlight's own chip (like “sm”), 15 pt on the system fill. Same on every row."],
+  ["2 — Chip, accent when selected", "Quiet chip on every row; the selected row's chip fills with the accent color, so ↩ and ⌘1 read as one."],
+  ["3 — Separate keycaps", "⌘ and the number as two small keys, as menus and the keyboard viewer draw them."],
+  ["4 — Accent-tinted badge", "Accent text on a light accent tint on every row: the most visible."],
+  ["5 — Plain, chip on selection", "Light text on rows; only the selected row's number becomes a chip. The least noise."],
+];
+const rows = [["Safari", "Safari"], ["Slack", "Slack"], ["Spotify", "Spotify"]];
+const key = (v, n) => v === 3 ? `<span class="k"><span>⌘</span><span>${n}</span></span>` : `<span class="k">⌘${n}</span>`;
+const panel = (v) => `<div class="desk"><div class="panel">${rows.map(([t, ic], i) =>
+  `<div class="row${i === 0 ? " sel" : ""}"><img src="${A[ic] || ""}" alt=""><span class="txt"><span class="t">${t}</span><span class="s">Application</span></span>${key(v, i + 1)}</div>`).join("")}</div></div>`;
+document.getElementById("list").innerHTML = V.map(([title, note], i) =>
+  `<section class="variant v${i + 1}"><h2>${title}<small>${note}</small></h2><div class="light">${panel(i + 1)}</div><div class="dark">${panel(i + 1)}</div></section>`).join("");
+</script>
+</body>
+</html>

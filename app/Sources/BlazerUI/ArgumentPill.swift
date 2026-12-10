@@ -3,7 +3,7 @@ import AppKit
 /// One argument in the search bar: a stock control on a rounded system fill,
 /// as wide as its text (or placeholder). Text and secure inputs are text
 /// fields; choices are a pop-up button.
-final class ArgumentPill: NSView {
+final class ArgumentPill: RoundedFill {
     let input: ArgumentInput
     /// The control that takes focus: a text field or the pop-up button.
     let control: NSControl
@@ -15,13 +15,14 @@ final class ArgumentPill: NSView {
         self.font = font
         switch input.kind {
         case .text, .secure:
-            let field = input.kind == .secure ? NSSecureTextField() : NSTextField()
+            let field = input.kind == .secure ? NSSecureTextField() : PlainTextField()
             field.isBordered = false
             field.drawsBackground = false
             field.focusRingType = .none
             field.usesSingleLineMode = true
             field.cell?.isScrollable = true
             field.placeholderString = input.placeholder
+            field.contentType = .launcherInput // secure fields too: no Passwords list
             control = field
         case let .choice(choices):
             let popUp = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -29,7 +30,7 @@ final class ArgumentPill: NSView {
             popUp.addItems(withTitles: choices.map(\.title))
             control = popUp
         }
-        super.init(frame: .zero)
+        super.init(corners: .ratio(1 / 4))
         control.font = font
         control.setAccessibilityLabel(input.placeholder)
         control.translatesAutoresizingMaskIntoConstraints = false
@@ -45,11 +46,7 @@ final class ArgumentPill: NSView {
             width.isActive = true
             fit()
         }
-        wantsLayer = true
     }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     var value: String {
         switch input.kind {
@@ -68,19 +65,5 @@ final class ArgumentPill: NSView {
         let text = control.stringValue.isEmpty ? input.placeholder : control.stringValue
         let constant = ceil((text as NSString).size(withAttributes: [.font: font]).width) + font.pointSize / 2
         if width.constant != constant { width.constant = constant }
-    }
-
-    override var wantsUpdateLayer: Bool { true }
-
-    override func updateLayer() {
-        layer?.cornerRadius = bounds.height / 4
-        layer?.cornerCurve = .continuous
-        layer?.backgroundColor = NSColor.quaternarySystemFill.cgColor
-    }
-
-    override func setFrameSize(_ newSize: NSSize) {
-        let resized = newSize.height != frame.height
-        super.setFrameSize(newSize)
-        if resized { needsDisplay = true }
     }
 }

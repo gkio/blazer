@@ -38,7 +38,7 @@ fn visible(results: &blazer_core::results::ResultSet) -> usize {
 }
 
 /// Keystroke to ranked results with the visible rows built.
-#[divan::bench(args = ["a", "ar", "saf", "system settings", "xyz", "1+2", "5 km to miles"])]
+#[divan::bench(args = ["a", "ar", "saf", "system settings", "xyz", "1+2", "5 km to miles", "100 usd to eur", "days until dec 25", "now + 3 weeks", "time in tokyo", "3pm london in new york", "3pm london", "3 pst"])]
 fn query(bencher: divan::Bencher, text: &str) {
     let engine = &*ENGINE;
     bencher.bench(|| visible(&engine.query(divan::black_box(text))));
@@ -64,7 +64,7 @@ fn index_apps(bencher: divan::Bencher) {
 /// Evaluation alone, without the engine.
 #[divan::bench(args = ["1+2", "10% of 200", "5 km to miles", "ar"])]
 fn calculate(bencher: divan::Bencher, text: &str) {
-    let calculator = calculator::Calculator::new(&defaults().providers.calculator);
+    let calculator = calculator::Calculator::new(&defaults().providers.calculator, None);
     bencher.bench(|| calculator.evaluate(divan::black_box(text)));
 }
 

@@ -716,6 +716,68 @@ fn browsing_the_emoji_scope_starts_with_the_first_emoji() {
 }
 
 #[test]
+fn a_pasted_emoji_is_listed_first_next_time() {
+    let f = Fixture::new();
+    f.engine.activate("glyphs:👋", "paste", &[]).unwrap();
+    let titles = scope_titles(&f, "glyphs", "");
+    assert_eq!(titles[..2], ["Waving Hand", "Grinning Face"]);
+    assert_eq!(titles.iter().filter(|t| *t == "Waving Hand").count(), 1);
+}
+
+#[test]
+fn recent_emoji_have_their_own_section_only_while_browsing() {
+    let f = Fixture::new();
+    let sections = |query: &str| -> Vec<(String, usize)> {
+        let sections = f.engine.query_scope("glyphs", query).materialised();
+        let first = sections.into_iter().take(1);
+        first.map(|s| (s.title, s.items.len())).collect()
+    };
+    assert_ne!(sections("")[0].0, "Recently Used");
+    f.engine.activate("glyphs:👋", "paste", &[]).unwrap();
+    assert_eq!(sections(""), [("Recently Used".to_owned(), 1)]);
+    assert_ne!(sections("wave")[0].0, "Recently Used");
+}
+
+fn stays_open(f: &Fixture, command: &str) -> bool {
+    let outcome = f.engine.activate(&f.key_of(command), "open", &[]).unwrap();
+    matches!(
+        outcome.effects.as_slice(),
+        [Effect::EnterScope {
+            keep_open: true,
+            ..
+        }]
+    )
+}
+
+#[test]
+fn only_the_emoji_picker_stays_open_by_default() {
+    let f = Fixture::new();
+    assert!(stays_open(&f, "Search Emoji & Symbols"));
+    assert!(!stays_open(&f, "Search Snippets"));
+}
+
+#[test]
+fn any_view_can_be_set_to_stay_open() {
+    let f = Fixture::new();
+    append(
+        &f.config_path(),
+        "[providers.clipboard]\nkeep_open = true\n[providers.glyphs]\nkeep_open = false\n",
+    );
+    f.engine.reload().unwrap();
+    assert!(stays_open(&f, "Clipboard History"));
+    assert!(!stays_open(&f, "Search Emoji & Symbols"));
+}
+
+#[test]
+fn a_recent_symbol_is_listed_even_from_beyond_the_result_limit() {
+    let f = Fixture::new();
+    let key = "glyphs:⌘";
+    f.engine.activate(key, "copy", &[]).unwrap();
+    let titles = scope_titles(&f, "glyphs", "");
+    assert_eq!(titles[0], "Place Of Interest Sign");
+}
+
+#[test]
 fn emoji_stay_out_of_root_search() {
     let titles = Fixture::new().titles("waving hand");
     assert!(!titles.iter().any(|t| t == "Waving Hand"), "{titles:?}");
@@ -1229,14 +1291,25 @@ fn kill_port_finds_a_listening_process_by_port_and_stops_it() {
     let f = Fixture::new();
     let mut server = Listening::start();
     let port = server.port.to_string();
-    let item = f
-        .engine
-        .query_scope("ports", &port)
-        .materialised()
-        .into_iter()
-        .flat_map(|s| s.items)
-        .next()
-        .expect("the listening process is listed");
+    // Sockets are read in the background; the shell asks again when told.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let item = loop {
+        let found = f
+            .engine
+            .query_scope("ports", &port)
+            .materialised()
+            .into_iter()
+            .flat_map(|s| s.items)
+            .next();
+        if let Some(item) = found {
+            break item;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the listening process is listed"
+        );
+        std::thread::sleep(Duration::from_millis(20));
+    };
     f.engine.activate(&item.key, "kill", &[]).unwrap();
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     let exited = loop {
@@ -1278,6 +1351,19 @@ fn blazer_commands_are_found_in_root_search() {
             Some("system:quit".to_owned())
         )
     );
+}
+
+#[test]
+fn show_desktop_is_found_by_minimize_and_can_have_a_hotkey() {
+    let f = Fixture::new();
+    assert_eq!(f.titles("minimize all")[0], "Show Desktop");
+    let key = f.key_of("Show Desktop");
+    let outcome = f.engine.activate(&key, "run", &[]).unwrap();
+    assert_eq!(outcome, Outcome::dismiss(vec![Effect::ShowDesktop]));
+    f.engine
+        .set_hotkey(&key, Some("hyper+d".parse().unwrap()))
+        .unwrap();
+    assert!(f.engine.hotkeys().iter().any(|h| h.key == key));
 }
 
 #[test]
@@ -1366,5 +1452,185 @@ fn web_items_show_their_site_icon() {
             url("https://github.com/search?q={argument name=\"query\"}"),
             url("https://docs.rs/serde"),
         )
+    );
+}
+
+fn first_clip(engine: &Engine) -> blazer_core::model::Item {
+    engine.query_scope("clipboard", "").materialised()[0].items[0].clone()
+}
+
+fn pasted_text(outcome: &blazer_core::model::Outcome) -> Option<String> {
+    outcome.effects.iter().find_map(|effect| match effect {
+        Effect::Paste { content } => content.iter().find_map(|r| match &r.data {
+            blazer_core::model::RepresentationData::Text(text)
+                if r.uti == "public.utf8-plain-text" =>
+            {
+                Some(text.clone())
+            }
+            _ => None,
+        }),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_copied_colour_shows_a_swatch_and_pastes_in_every_format() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "rgb(30, 144, 255)"));
+    let clip = first_clip(&f.engine);
+    let ids: Vec<String> = f
+        .engine
+        .actions(&clip.key)
+        .into_iter()
+        .map(|a| a.id)
+        .collect();
+    let paste = |action: &str| pasted_text(&f.engine.activate(&clip.key, action, &[]).unwrap());
+    let rows: Vec<(String, String)> = f
+        .engine
+        .preview(&clip.key)
+        .unwrap()
+        .details
+        .into_iter()
+        .filter_map(|d| match d.value {
+            blazer_core::model::DetailValue::Text(text) => Some((d.label, text)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        (
+            clip.icon,
+            clip.kind.as_str(),
+            ids.contains(&"paste-hex".to_owned()),
+            paste("paste-hex"),
+            paste("paste-rgb"),
+            paste("paste-hsl"),
+        ),
+        (
+            blazer_core::model::Icon::Color {
+                red: 30,
+                green: 144,
+                blue: 255,
+                alpha: 255
+            },
+            "Color",
+            true,
+            Some("#1E90FF".to_owned()),
+            Some("rgb(30, 144, 255)".to_owned()),
+            Some("hsl(210, 100%, 56%)".to_owned()),
+        )
+    );
+    assert!(
+        rows.contains(&("HEX".to_owned(), "#1E90FF".to_owned())),
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn text_mentioning_a_colour_is_still_text() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(copy(1, "use #1e90ff for links"));
+    let clip = first_clip(&f.engine);
+    let ids: Vec<String> = f
+        .engine
+        .actions(&clip.key)
+        .into_iter()
+        .map(|a| a.id)
+        .collect();
+    assert_eq!(
+        (clip.kind.as_str(), ids.contains(&"paste-hex".to_owned())),
+        ("Text", false)
+    );
+}
+
+#[test]
+fn a_copied_link_opens_in_the_browser() {
+    let f = Fixture::new();
+    f.engine
+        .capture_clipboard(copy(1, "https://example.com/page"));
+    let clip = first_clip(&f.engine);
+    let outcome = f.engine.activate(&clip.key, "open-link", &[]).unwrap();
+    assert!(
+        matches!(outcome.effects.as_slice(), [Effect::Open { target, app: None }] if target == "https://example.com/page"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn copied_files_paste_as_their_paths() {
+    let f = Fixture::new();
+    f.engine.capture_clipboard(blazer_core::clipboard::Capture {
+        change_count: 1,
+        source_app: Some("com.apple.finder".into()),
+        source_name: Some("Finder".into()),
+        items: vec![
+            vec![blazer_core::clipboard::Data::bytes(
+                "public.file-url",
+                "file:///tmp/a%20b.txt".as_bytes(),
+            )],
+            vec![blazer_core::clipboard::Data::bytes(
+                "public.file-url",
+                "file:///tmp/c.txt".as_bytes(),
+            )],
+        ],
+    });
+    let clip = first_clip(&f.engine);
+    let outcome = f.engine.activate(&clip.key, "paste-paths", &[]).unwrap();
+    assert_eq!(
+        pasted_text(&outcome).as_deref(),
+        Some("/tmp/a b.txt\n/tmp/c.txt")
+    );
+}
+
+use std::fmt::Write as _;
+
+/// Records download requests; the test plays the shell's network.
+struct Downloads(Mutex<Sender<String>>);
+
+impl Listener for Downloads {
+    fn invalidated(&self) {}
+    fn outcome(&self, _: Outcome) {}
+    fn fetch(&self, url: String) {
+        let _ = self.0.lock().unwrap().send(url);
+    }
+}
+
+#[test]
+fn currency_conversion_downloads_rates_once_then_answers() {
+    let f = Fixture::new();
+    let (tx, rx) = mpsc::channel();
+    f.engine
+        .set_listener(Some(Arc::new(Downloads(Mutex::new(tx)))));
+    let answer = |q: &str| {
+        f.engine
+            .query(q)
+            .materialised()
+            .into_iter()
+            .flat_map(|s| s.items)
+            .find(|i| i.kind == "Calculator")
+            .map(|i| i.title)
+    };
+    assert_eq!(answer("100 usd to eur"), None, "no rates yet");
+    let ecb = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml";
+    let asked = rx.recv_timeout(Duration::from_secs(2)).ok();
+    let mut body = String::from("<Cube time='2026-12-08'>");
+    for (code, rate) in [
+        ("USD", 1.25),
+        ("JPY", 160.0),
+        ("GBP", 0.8),
+        ("CHF", 0.9),
+        ("SEK", 11.0),
+        ("NOK", 11.0),
+        ("DKK", 7.4),
+        ("PLN", 4.3),
+        ("CZK", 25.0),
+        ("HUF", 380.0),
+    ] {
+        let _ = write!(body, "<Cube currency='{code}' rate='{rate}'/>");
+    }
+    assert!(f.engine.fetched(ecb, body.as_bytes()));
+    assert!(!f.engine.fetched(ecb, b"<html>captive portal</html>"));
+    assert_eq!(
+        (asked.is_some(), answer("100 usd to eur").as_deref()),
+        (true, Some("80.00 EUR"))
     );
 }

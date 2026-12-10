@@ -87,6 +87,8 @@ pub enum Kind {
     Link,
     Image,
     Files,
+    /// Text that is one colour literal.
+    Color,
 }
 
 /// A stored representation: text inline, larger or binary data in a file.

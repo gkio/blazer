@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — 20 AI feature ideas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="ideas.css">
+<style>
+.about .num{background:var(--ai)}
+.stream::after{content:"";display:inline-block;width:8px;height:15px;margin-left:2px;vertical-align:-2px;border-radius:2px;background:var(--ai);animation:blink 1s steps(1) infinite}
+.ans{padding:12px var(--pad) 16px;font-size:15px;line-height:1.5;display:grid;gap:8px}
+.ans .meta{font-size:12px;color:var(--fg3)}
+pre{font-family:var(--mono);font-size:13px;line-height:1.5;background:var(--code);border:.5px solid var(--sep);border-radius:10px;padding:10px 12px;white-space:pre-wrap}
+.quote{margin:12px var(--pad) 0;padding:8px 12px;border-left:3px solid color-mix(in srgb,var(--ai) 70%,transparent);background:var(--fill);border-radius:4px 10px 10px 4px;font-size:13px;color:var(--fg2);line-height:1.45}
+.quote small{display:block;font-size:11px;color:var(--fg3)}
+.token{font-size:15px;padding:4px 10px 4px 6px;border-radius:9px;background:color-mix(in srgb,var(--ai) 20%,transparent);color:var(--fg);display:inline-flex;gap:7px;align-items:center;white-space:nowrap}
+.steps{padding:12px var(--pad) 14px;display:grid;gap:8px;font-size:14px}
+.step{display:flex;gap:10px;align-items:center;color:var(--fg2);transition:color .3s}
+.step .st{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:var(--fill2);flex:none}
+.step.done{color:var(--fg)}.step.done .st{background:var(--green);color:#fff}
+.step.run{color:var(--fg)}.step.run .st{background:var(--ai);color:#fff;animation:pulse2 1s ease-in-out infinite}
+@keyframes pulse2{50%{opacity:.4}}
+.wave{display:flex;gap:4px;align-items:center;height:40px}
+.wave i{width:4px;height:18px;border-radius:2px;background:var(--ai);animation:wv 1s ease-in-out infinite}
+@keyframes wv{0%,100%{height:8px}50%{height:36px}}
+.diff{font-family:var(--mono);font-size:12.5px;line-height:1.7;padding:12px var(--pad)}
+.diff .from{color:var(--fg3);text-decoration:line-through}.diff .to{color:var(--green)}
+.sliders{display:grid;gap:10px;padding:12px var(--pad) 4px}
+.sl{display:grid;grid-template-columns:70px 1fr 70px;gap:10px;align-items:center;font-size:12px;color:var(--fg2)}
+.sl input{accent-color:var(--ai)}
+.sl span:last-child{text-align:right}
+.brief{padding:14px var(--pad) 16px;display:grid;gap:12px}
+.brief h3{font-size:22px;font-weight:600}
+.brief .item{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45}
+.brief .item .tile{width:26px;height:26px;font-size:13px;border-radius:7px}
+.rule{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:14px;padding:12px var(--pad)}
+.rule .pill{font-size:13px}
+.mem{display:grid;gap:6px;padding:12px}
+.mem div{display:flex;gap:10px;align-items:center;background:var(--fill);border-radius:10px;padding:8px 12px;font-size:14px}
+.mem small{margin-left:auto;font-size:11px;color:var(--fg3)}
+</style>
+</head>
+<body data-theme="dark">
+<div class="top">
+  <h1>20 AI feature ideas</h1>
+  <p>Built on what exists: Codex with full access, Quick AI, Chat and AI Commands. Green “try it” = interactive.</p>
+  <div class="toggle"><button type="button" data-set="dark" aria-pressed="true">Dark</button><button type="button" data-set="light" aria-pressed="false">Light</button></div>
+</div>
+<nav class="index" id="index"></nav>
+<main id="ideas"></main>
+
+<script>
+const T = (bg, glyph) => `<span class="tile" style="background:${bg}">${glyph}</span>`;
+const G = {
+  blue: "linear-gradient(#6fb1ff,#2f6be8)", purple: "linear-gradient(#c48bff,#5a3fd6)", green: "linear-gradient(#7ee08a,#1fa65b)",
+  orange: "linear-gradient(#ffc36b,#ff7a2f)", red: "linear-gradient(#ff8a80,#e5342a)", teal: "linear-gradient(#5ee7d7,#1d9bb0)",
+  gray: "linear-gradient(#a1a1aa,#52525b)", pink: "linear-gradient(#ff9ac1,#e0457b)", indigo: "linear-gradient(#8f9bff,#3b3fbf)", yellow: "linear-gradient(#ffe066,#f0a500)",
+};
+const AI = T(G.purple, "✦");
+const row = (icon, title, sub, acc = "", sel = false) =>
+  `<div class="row ${sel ? "sel" : ""}">${icon}<span class="tx"><span class="t">${title}</span>${sub ? `<span class="s">${sub}</span>` : ""}</span><span class="acc">${acc}</span></div>`;
+const bar = (text, lead = '<span style="color:var(--ai)">✦</span>', extra = "") => `<div class="bar"><span class="lead">${lead}</span><span>${text}<span class="caret"></span></span>${extra}</div><div class="sep"></div>`;
+const tokenBar = (title, icon = "✦") => `<div class="bar"><span class="token">${T(G.purple, icon).replace('class="tile"', 'class="tile" style="width:20px;height:20px;font-size:11px;border-radius:5px;background:' + G.purple + '"')}${title}</span><span class="ph" style="font-size:22px">Ask a follow-up</span></div><div class="sep"></div>`;
+const foot = (left, right) => `<div class="foot">${left}<span class="sp"></span>${right}</div>`;
+const k = s => `<kbd>${s}</kbd>`;
+const desk = (inner, cap = "") => `<div class="desk">${cap ? `<span class="cap">${cap}</span>` : ""}${inner}</div>`;
+const stage = (inner, state = "", w = "") => `<div class="stage z">${state ? `<span class="state">${state}</span>` : ""}<div class="panel" ${w ? `style="${w}"` : ""}>${inner}</div></div>`;
+
+const IDEAS = [
+{ id: "screen", title: "Ask about my screen", pitch: "“What's this error?” “Which of these flights is cheapest?” Quick AI looks at the window you're in (a screenshot, on demand only) and answers about what you're seeing.",
+  how: ["Hyper+Space, then ⌘⇧S (or start with “this”)", "A thumbnail of the window joins the question", "Answer in the card; nothing is kept"],
+  fit: "Codex takes images; ScreenCaptureKit grabs one window. Explicit each time: no background capture.",
+  html: () => desk(stage(`${bar("which flight is cheapest with bags?", '<span style="color:var(--ai)">✦</span>', '<span class="pill">▣ Arc · Google Flights</span>')}<div class="ans"><div><b>Turkish TK 383</b> at $412 incl. one checked bag. Georgian Airways is $389 but bags add $60.</div><div class="meta">From the visible results · 6 flights compared</div></div>`)) },
+{ id: "agent", title: "Do it for me", try: true, pitch: "Multi-step tasks in plain language, with live steps instead of a wall of text: “export the selected Figma frames as PNG and attach them to the Linear ticket”. You see each step finish; esc stops everything.",
+  how: ["Describe the task in Quick AI", "Blazer shows the plan as steps, ticking live", "Result line + Undo where possible"],
+  fit: "Codex already runs commands with full access; the card shows its steps instead of hiding them.",
+  html: () => desk(stage(`${bar("rename my screenshots by what's in them")}<div class="steps" id="steps">${["Find screenshots on the Desktop (14)", "Read each one", "Choose short descriptive names", "Rename files", "Done: 14 renamed · ⌘Z to undo"].map((s, i) => `<div class="step"><span class="st">${i + 1}</span>${s}</div>`).join("")}</div>${foot(`${k("esc")} Stop`, `${k("⌘Z")} Undo All`)}`)),
+  init: el => { const s = [...el.querySelectorAll(".step")]; let i = 0; setInterval(() => { s.forEach((x, j) => x.className = "step" + (j < i ? " done" : j === i ? " run" : "")); i = (i + 1) % (s.length + 2); }, 900); } },
+{ id: "voice", title: "Hold to talk", pitch: "Hold Hyper+Space and speak; let go and it asks. Great for long questions or when your hands are busy. Transcription runs on the Mac.",
+  how: ["Hold ✦Space and talk", "Words appear live in the bar", "Release: Quick AI answers"],
+  fit: "macOS on-device speech recognition; the rest is Quick AI.",
+  html: () => desk(stage(`<div class="bar"><span class="lead" style="color:var(--ai)">🎙</span><div class="wave">${Array.from({ length: 22 }, (_, i) => `<i style="animation-delay:${(i * 0.07) % 1}s"></i>`).join("")}</div><span style="font-size:18px;color:var(--fg2);margin-left:12px">how long should I boil an egg for a runny…</span></div>`, "Holding ✦Space"), "") },
+{ id: "shell", title: "Shell command from English", pitch: "“find PNGs over 5 MB in Downloads”, “what's using port 3000”. You get the exact command, explained in one line. ↩ pastes it into the terminal, ⌥↩ runs it and shows the output.",
+  how: ["Type what you want in Quick AI (or “$ …”)", "Command + one-line explanation", "↩ paste into terminal · ⌥↩ run here"],
+  fit: "Quick AI with a command-shaped answer; running reuses Codex's shell.",
+  html: () => desk(stage(`${bar("$ find pngs bigger than 5mb in downloads")}<div class="ans"><pre>find ~/Downloads -name '*.png' -size +5M -exec ls -lh {} +</pre><div style="color:var(--fg2);font-size:13px">Lists PNG files over 5 MB in Downloads, with their sizes.</div></div>${foot(`${k("↩")} Paste in Ghostty ${k("⌥↩")} Run Here`, `${k("⌘C")} Copy`)}`)) },
+{ id: "fixerr", title: "Fix this error", pitch: "Select an error in the terminal (or anywhere) and press Hyper+F: the cause in one line and the fix as a command or code change. For code, it can apply the change in your project.",
+  how: ["Select the error text", `${k("✦F")}`, "Cause + fix; ↩ applies / pastes"],
+  fit: "An AI Command with a code-aware prompt; Codex can edit the repo it's pointed at.",
+  html: () => desk(stage(`${tokenBar("Fix Error", "⚒")}<div class="quote"><small>Ghostty · zsh</small>error[E0502]: cannot borrow \`items\` as mutable because it is also borrowed as immutable</div><div class="ans"><div><b>Cause:</b> you hold <code>first</code> (a reference into <code>items</code>) while pushing to it.</div><pre>let first = items[0].clone();\nitems.push(new_item);</pre></div>${foot(`${k("↩")} Apply in blazer/ ${k("⌘C")} Copy`, `${k("esc")} Close`)}`)) },
+{ id: "findfiles", title: "Find it by description", pitch: "“the PDF Anna sent about the December invoice”, “that photo of the whiteboard from last week”. Searches files, mail attachments and photos by meaning, not just names.",
+  how: ["Describe the file", "Ranked results with why each matched", "↩ open · drag to attach"],
+  fit: "Spotlight's index narrows candidates; the model ranks and explains.",
+  html: () => desk(stage(`${bar("the pdf anna sent about the december invoice")}<div class="rows">${row(T(G.red, "PDF"), "Invoice-2026-12.pdf", "From Anna · Mail · 1 Dec — matches “December”, “invoice”, sender", '<span class="key">⌘1</span>', true)}${row(T(G.red, "PDF"), "Studio-Invoice-Nov.pdf", "From Anna · 3 Nov — November, not December", '<span class="key">⌘2</span>')}</div>`)) },
+{ id: "clipsearch", title: "Clipboard by meaning", pitch: "Clipboard history you can ask: “the SQL query I copied yesterday”, “Nino's phone number”, “that error from this morning”. Finds it even when you don't remember a single word in it.",
+  how: ["In Clipboard History, start with ✦ or ask naturally", "Matches by meaning and time", "↩ pastes it"],
+  fit: "Clipboard history is local; embeddings could stay on the Mac too.",
+  html: () => desk(stage(`<div class="bar"><span class="lead">‹</span><span>✦ the sql I copied yesterday<span class="caret"></span></span></div><div class="sep"></div><div class="rows">${row(T(G.teal, "{}"), "SELECT u.id, count(o.id) FROM users u JOIN orders o …", "Yesterday 18:12 · Zed", '<span class="key">⌘1</span>', true)}${row(T(G.teal, "{}"), "UPDATE invoices SET status = 'paid' WHERE …", "Yesterday 11:40 · TablePlus", '<span class="key">⌘2</span>')}</div>`)) },
+{ id: "reply", title: "Reply in my voice", pitch: "Select a message and say the gist: “yes, Friday works, ask about the budget”. It writes the reply the way you write (learned from your sent messages) and pastes it in.",
+  how: ["Select the message", "Type the gist in a few words", "↩ pastes the reply where your cursor is"],
+  fit: "An AI Command with your writing samples as context; Replace/paste already exist.",
+  html: () => desk(stage(`${tokenBar("Reply", "↩")}<div class="quote"><small>Telegram · Anna</small>Hey! Can we move the review to Friday? Also do you have the budget numbers?</div><div class="ans"><div>Friday works 👍 What time is good for you? And I'll send the budget numbers tonight, still finalizing two lines.</div><div class="meta">Gist: “yes friday, budget tonight” · your tone</div></div>${foot(`${k("↩")} Paste Reply ${k("⌘↩")} Edit`, `${k("esc")} Close`)}`)) },
+{ id: "tone", title: "Rewrite with sliders", try: true, pitch: "Instead of guessing prompts: sliders for length, formality and warmth. The rewrite updates as you drag; ⌥↩ replaces the selection.",
+  how: ["Select text, run Rewrite", "Drag Length / Formal / Warm", "⌥↩ replaces the selection"],
+  fit: "An AI Command whose prompt is built from slider values.",
+  html: () => desk(stage(`${tokenBar("Rewrite", "✎")}<div class="sliders"><div class="sl"><span>Shorter</span><input type="range" min="0" max="2" value="1" data-s="len"><span>Longer</span></div><div class="sl"><span>Casual</span><input type="range" min="0" max="2" value="1" data-s="form"><span>Formal</span></div></div><div class="ans"><div id="rw"></div></div>${foot(`${k("⌥↩")} Replace ${k("↩")} Copy`, `${k("esc")} Close`)}`)),
+  init: el => { const V = { "00": "can't make it today, tomorrow?", "01": "Can't make it today — could we do tomorrow?", "02": "I'm unable to attend today. Would tomorrow suit you?", "10": "sorry, can't make it today! does tomorrow work for you?", "11": "Sorry, I can't make it today. Does tomorrow work for you instead?", "12": "My apologies, I won't be able to attend today. Would tomorrow be convenient for you instead?", "20": "hey, so sorry but today's not gonna work for me after all. could we do tomorrow? any time works, just let me know!", "21": "I'm sorry, but I won't be able to make it today after all. Could we move it to tomorrow? Any time works for me, just let me know what suits you.", "22": "Please accept my apologies, but I will be unable to attend today as planned. Would it be possible to reschedule for tomorrow? I am available at any time that is convenient for you." };
+    const s = [...el.querySelectorAll("input")], out = el.querySelector("#rw"), render = () => out.textContent = V[s[0].value + s[1].value]; s.forEach(x => x.oninput = render); render(); } },
+{ id: "translate", title: "Translate with nuance", pitch: "Not just words: pick formal/informal, keep names and code untouched, and see alternatives for tricky phrases. Detects the source language; Hyper+T on any selection.",
+  how: ["Select text, ✦T", "Translation + register (formal / casual)", "Hover a phrase for alternatives"],
+  fit: "An AI Command with a richer card.",
+  html: () => desk(stage(`${tokenBar("Translate → English", "文")}<div class="quote"><small>Detected: Georgian</small>გამარჯობა, ხვალ შევხვდეთ ოფისში 10 საათზე?</div><div class="ans"><div>Hi, shall we meet at the office tomorrow at 10?</div><div style="display:flex;gap:6px"><span class="pill">Casual ✓</span><span class="pill">Formal</span><span class="pill">“შევხვდეთ” = “let's meet / shall we meet”</span></div></div>`)) },
+{ id: "page", title: "Summarize this page or video", pitch: "Hyper+R on a browser tab with nothing selected: summarizes the whole article, or a YouTube video from its transcript, with timestamps you can click.",
+  how: ["Open a page or video", "✦R (TL;DR)", "Bullets; timestamps open the video there"],
+  fit: "Reads the frontmost tab's URL/text; YouTube transcripts are public.",
+  html: () => desk(stage(`${tokenBar("TL;DR", "≡")}<div class="quote"><small>Arc · youtube.com</small>WWDC25 — Meet Liquid Glass (19:42)</div><div class="ans"><div>• Glass is for the navigation layer, never the content itself <span class="pill">02:10</span></div><div>• Don't stack glass on glass; use fills and vibrancy inside it <span class="pill">07:45</span></div><div>• Regular vs clear: clear needs a dimming layer for legibility <span class="pill">12:30</span></div></div>`)) },
+{ id: "morning", title: "Morning brief", pitch: "The first time you open Blazer each day: your day in five lines. Meetings, what needs a reply, weather for your commute, and the one thing you said you'd do today.",
+  how: ["First open of the day (or “brief”)", "Five lines, each actionable", "↩ on a line opens it"],
+  fit: "Reads Calendar, Mail and Reminders locally; the model only writes the summary.",
+  html: () => desk(stage(`${bar('<span class="ph">Good morning, Giorgi</span>', "☀")}<div class="brief"><h3>Tuesday, 9 December</h3>
+    <div class="item">${T(G.green, "▦")}<span><b>3 meetings</b>, first at 10:00 (design review). Free 13:00–16:00 for deep work.</span></div>
+    <div class="item">${T(G.blue, "✉")}<span><b>Anna</b> is waiting on the budget numbers (2 days).</span></div>
+    <div class="item">${T(G.orange, "☂")}<span>Rain from 17:00. Take an umbrella for the gym.</span></div>
+    <div class="item">${T(G.purple, "★")}<span>You planned to <b>notarize the 0.4 build</b> today.</span></div></div>`)) },
+{ id: "prep", title: "Meeting prep", pitch: "Five minutes before a meeting: who's in it, what you last discussed, open threads with them, and the doc everyone will look at. One glance and you walk in prepared.",
+  how: ["Appears in the next-meeting card", "Or “prep” in Quick AI", "Links open the docs and threads"],
+  fit: "Calendar attendees → recent mail/notes with them → a short brief.",
+  html: () => desk(stage(`${bar('<span class="ph">Prep: Blazer design review · 16:30</span>', "▦")}<div class="ans"><div><b>Last time (2 Dec):</b> agreed on Liquid Glass capsule; Anna wanted the AI icons revisited.</div><div><b>Open:</b> budget numbers you owe Anna · Nino's question about the grid view.</div><div><b>Doc:</b> <span class="pill">Figma — Blazer Launcher</span></div></div>`)) },
+{ id: "calendar", title: "Calendar in plain English", pitch: "“move my 3pm to tomorrow same time and tell Anna”, “block 2 hours for focus every morning this week”. Shows the changes as a preview; ↩ applies them.",
+  how: ["Say what should change", "Preview: what moves, who's notified", "↩ apply · esc nothing happens"],
+  fit: "EventKit edits behind a confirmation; the model only proposes.",
+  html: () => desk(stage(`${bar("move my 3pm to tomorrow and tell anna")}<div class="diff"><div class="from">Today 15:00–15:30 · Sync with Anna</div><div class="to">Tomorrow 15:00–15:30 · Sync with Anna</div><div style="color:var(--fg2);margin-top:6px">✉ Anna gets: “Moving our sync to tomorrow, same time. Hope that works!”</div></div>${foot(`${k("↩")} Apply`, `${k("esc")} Cancel`)}`)) },
+{ id: "windows", title: "Windows in plain English", pitch: "“Zed and Arc side by side, Slack on the other screen, hide everything else.” Blazer arranges it, and you can save the result as a Workspace.",
+  how: ["Describe the layout", "Preview diagram, then ↩", "⌘S saves it as a Workspace"],
+  fit: "Blazer's window arranging, driven by the model's plan.",
+  html: () => desk(stage(`${bar("zed and arc side by side, slack on the other screen")}<div class="r" style="padding:14px var(--pad);display:grid;gap:10px"><div class="layout" style="grid-template-columns:1fr 1fr;grid-template-rows:1fr;height:120px"><div style="background:${G.teal}">Zed</div><div style="background:${G.blue}">Arc</div></div><div style="font-size:13px;color:var(--fg2)">Display 2: Slack (full) · Hidden: Telegram, Finder</div></div>${foot(`${k("↩")} Arrange ${k("⌘S")} Save as Workspace`, `${k("esc")} Cancel`)}`)) },
+{ id: "downloads", title: "Tidy Downloads", pitch: "“Organize my Downloads”: proposes folders and clear names (“Invoice Anna Dec 2026.pdf”), shows every move as a preview, and applies only what you keep checked. Fully undoable.",
+  how: ["Run “Tidy Downloads”", "Review the moves and renames", "↩ apply · ⌘Z undo all"],
+  fit: "Codex with file access, constrained to a preview-then-apply flow.",
+  html: () => desk(stage(`${bar("tidy downloads")}<div class="diff">${[["IMG_2041.HEIC", "Photos/2026-12 Whiteboard sketch.heic"], ["Invoice-2026-12 (1).pdf", "Finance/Invoice Anna Dec 2026.pdf"], ["blazer-0.3.dmg", "Installers/Blazer 0.3.dmg"], ["Untitled.zip", "Projects/Figma export icons.zip"]].map(([a, b]) => `<div>☑ <span class="from">${a}</span> → <span class="to">${b}</span></div>`).join("")}<div style="color:var(--fg2);margin-top:6px">+ 23 more · 4 folders created</div></div>${foot(`${k("↩")} Apply 27 ${k("Space")} Toggle`, `${k("⌘Z")} Undo All`)}`)) },
+{ id: "memory", title: "Remember this", pitch: "“remember my Wi-Fi password is …”, “remember Nino's birthday is 12 March”. Later just ask. A private, local memory you control, listed and deletable in one place.",
+  how: ["“remember …” in Quick AI", "Ask anytime: “what's the guest wifi?”", "“memories” lists and deletes them"],
+  fit: "A small local store; relevant memories are added to the question's context.",
+  html: () => desk(stage(`${bar("memories", "◇")}<div class="mem"><div>🔑 Guest Wi-Fi: “Blazer-5G” / ••••••••<small>2 weeks ago</small></div><div>🎂 Nino's birthday is 12 March<small>Oct</small></div><div>🏢 Office door code 4590#<small>Sep</small></div><div>👟 Shoe size EU 43<small>Aug</small></div></div>${foot(`${k("↩")} Copy ${k("⌘⌫")} Forget`, "Stored only on this Mac")}`)) },
+{ id: "rules", title: "Rules in plain English", pitch: "Automations described like a sentence: “when a PDF with ‘invoice’ lands in Downloads, rename it and move it to Finance”. Blazer turns it into a rule you can read, pause and edit.",
+  how: ["Describe the automation", "Blazer shows it as When / If / Then chips", "Runs in the background; log in “rules”"],
+  fit: "File watching already exists in the engine; the model writes the rule, not the code at runtime.",
+  html: () => desk(stage(`${bar("when an invoice pdf lands in downloads, file it in finance")}<div class="rule"><span class="pill">When</span> a file is added to <span class="pill">~/Downloads</span> <span class="pill">If</span> it's a PDF mentioning “invoice” <span class="pill">Then</span> rename to <span class="pill">Invoice {sender} {month}</span> and move to <span class="pill">~/Documents/Finance</span></div>${foot(`${k("↩")} Create Rule`, "Ran 0 times · Paused")}`)) },
+{ id: "code", title: "Code on the selection", pitch: "Select code in Zed or on GitHub: Explain, Write a test, Find the bug, Convert to Swift. The answer is code-shaped, and ⌥↩ replaces the selection in your editor.",
+  how: ["Select code", "✦Space, pick an action (or type one)", "⌥↩ replace · ↩ copy"],
+  fit: "AI Commands with code-aware prompts; Codex is a coding model.",
+  html: () => desk(stage(`${tokenBar("Write a Test", "✓")}<div class="quote"><small>Zed · text.rs</small>pub fn percent_encode(text: &str) -> String { … }</div><div class="ans"><pre>#[test]\nfn encodes_reserved_characters() {\n    assert_eq!(percent_encode("a b&c"), "a%20b%26c");\n    assert_eq!(percent_encode("é"), "%C3%A9");\n}</pre></div>${foot(`${k("↩")} Copy ${k("⌥↩")} Insert Below`, `${k("esc")} Close`)}`)) },
+{ id: "makecmd", title: "Make it a command", pitch: "Liked an answer? ⌘S turns the question into an AI Command with a title, icon and hotkey, so next time it's one keystroke. The launcher grows with how you use it.",
+  how: ["After any Quick AI answer: ⌘S", "Blazer suggests title + prompt + hotkey", "Saved to your config, appears in search"],
+  fit: "Writes a [[providers.assistant.commands]] entry; the engine reloads the config live.",
+  html: () => desk(stage(`${bar('<span class="ph">Save as AI Command</span>', "＋")}<div class="ans"><div style="display:grid;grid-template-columns:90px 1fr;gap:8px 12px;font-size:14px;align-items:center"><span style="color:var(--fg2)">Title</span><span class="pill" style="justify-self:start">Explain Like I'm Five</span><span style="color:var(--fg2)">Prompt</span><span style="font-size:13px;color:var(--fg2)">Explain this so a five-year-old gets it, in three sentences: {selection}</span><span style="color:var(--fg2)">Hotkey</span><span><kbd>✦</kbd> <kbd>5</kbd></span></div></div>${foot(`${k("↩")} Save Command`, `${k("esc")} Cancel`)}`)) },
+];
+
+const index = document.getElementById("index"), main = document.getElementById("ideas");
+index.innerHTML = IDEAS.map((idea, i) => `<a href="#${idea.id}"><b>${i + 1}</b>${idea.title}${idea.try ? ' <span style="color:var(--green);font-size:10px">●</span>' : ""}</a>`).join("");
+main.innerHTML = IDEAS.map((idea, i) => `<section class="idea" id="${idea.id}"><div class="about"><span class="num">${i + 1}</span><h2>${idea.title}</h2><p class="pitch">${idea.pitch}</p>
+  <h4>How it works</h4><ol>${idea.how.map(s => `<li>${s}</li>`).join("")}</ol><h4>Why it fits Blazer</h4><p class="fit">${idea.fit}</p>${idea.try ? '<span class="try">try it →</span>' : ""}</div>${idea.html()}</section>`).join("");
+IDEAS.forEach(idea => idea.init?.(document.getElementById(idea.id)));
+for (const button of document.querySelectorAll(".toggle button")) button.addEventListener("click", () => {
+  document.body.dataset.theme = button.dataset.set;
+  for (const other of document.querySelectorAll(".toggle button")) other.setAttribute("aria-pressed", String(other === button));
+});
+</script>
+</body>
+</html>

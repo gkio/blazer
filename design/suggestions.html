@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — 15 UI suggestions</title>
+<script src="assets.js"></script>
+<style>
+:root{--font:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;--accent:#0a84ff;
+  --fg:rgba(255,255,255,.92);--fg2:rgba(255,255,255,.55);--fg3:rgba(255,255,255,.3);--fill:rgba(255,255,255,.07);--fill2:rgba(255,255,255,.13);--sel:rgba(255,255,255,.13);--sep:rgba(255,255,255,.12)}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);-webkit-font-smoothing:antialiased;background:#141416;color:#e5e5ea;padding:32px}
+header{max-width:1240px;margin:0 auto 26px}
+h1{font-size:22px}
+header p{color:#98989d;font-size:14px;margin-top:6px;line-height:1.5}
+.grid{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(380px,1fr));gap:22px}
+.card{background:#1c1c1e;border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:12px;border:1px solid #2c2c2e}
+.card h2{font-size:15px;display:flex;gap:10px;align-items:baseline}
+.card h2 .n{color:#636366;font-variant-numeric:tabular-nums}
+.card p{font-size:13px;color:#aeaeb2;line-height:1.45}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#2c2c2e;color:#c7c7cc}
+.tag.ui{background:#0a3a1e;color:#30d158}.tag.engine{background:#3a2a0a;color:#ffd60a}.tag.hig{background:#0a2a4a;color:#64d2ff}
+.desk{border-radius:14px;padding:14px;background:linear-gradient(115deg,#1b1f2e,#262434 45%,#173a86 46%,#061846);position:relative;overflow:hidden}
+.panel{border-radius:22px;overflow:hidden;backdrop-filter:blur(14px) saturate(190%);background:rgba(28,30,38,.6);box-shadow:0 12px 30px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.2);color:var(--fg)}
+.field{height:44px;display:flex;align-items:center;gap:9px;padding:0 14px;font-size:19px}
+.field .ph{color:var(--fg3)}
+.divider{height:1px;background:var(--sep);margin:0 14px}
+.body{padding:6px}
+.row{display:flex;align-items:center;gap:11px;height:44px;padding:0 8px;border-radius:14px;font-size:14px}
+.row.sel{background:var(--sel)}
+.row img,.row .ico{width:26px;height:26px;flex:none}
+.txt{flex:1;min-width:0;display:flex;flex-direction:column}.t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.s{font-size:11px;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{font-size:12px;color:var(--fg2);background:var(--fill2);border-radius:6px;padding:2px 7px;white-space:nowrap}
+.chip.accent{background:var(--accent);color:#fff}
+.sf{display:inline-block;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat}
+.hl{color:var(--fg);font-weight:700}
+.dim{color:var(--fg2)}
+.token{display:inline-flex;align-items:center;gap:5px;background:var(--fill2);border-radius:8px;padding:2px 8px;font-size:15px}
+.ql{position:absolute;right:18px;top:18px;width:150px;height:118px;border-radius:12px;background:rgba(40,40,46,.92);box-shadow:0 10px 30px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.ql header{height:20px;display:flex;align-items:center;gap:4px;padding:0 8px;margin:0}
+.ql header i{width:7px;height:7px;border-radius:50%;background:#ff5f57}.ql header i+i{background:#febc2e}.ql header i+i+i{background:#28c840}
+.ql .img{flex:1;margin:0 8px 8px;border-radius:6px;background:linear-gradient(135deg,#f6a5c0,#7a8ff5 60%,#43c6ac)}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--fill2);border-top-color:var(--fg2);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.dot{width:5px;height:5px;border-radius:50%;background:var(--fg2);position:absolute;bottom:-2px;left:50%;transform:translateX(-50%)}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px}
+.thumb{border-radius:10px;background:var(--fill);padding:6px;display:flex;flex-direction:column;gap:5px;font-size:11px}
+.thumb.sel{outline:2px solid var(--accent)}
+.thumb .w{height:48px;border-radius:6px;background:linear-gradient(160deg,#2b2f3a,#1d2029)}
+.split{display:grid;grid-template-columns:1.2fr 1fr}
+.split .pv{border-left:1px solid var(--sep);padding:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-size:11px;color:var(--fg2)}
+.drag{position:absolute;right:30px;bottom:22px;display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:8px;background:rgba(255,255,255,.14);font-size:12px;transform:rotate(-4deg);box-shadow:0 8px 20px rgba(0,0,0,.4)}
+.drag img{width:20px;height:20px}
+.cursor{position:absolute;width:0;height:0;border-left:7px solid transparent;border-right:7px solid transparent;border-bottom:12px solid #fff;transform:rotate(-30deg)}
+.hold{position:absolute;left:14px;bottom:10px;font-size:11px;color:#fff;background:rgba(0,0,0,.45);padding:2px 7px;border-radius:6px}
+.apps{display:flex;gap:14px;padding:10px 12px 12px}
+.app{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10.5px;color:var(--fg2);position:relative}
+.app img{width:38px;height:38px}
+.pop{display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--fg2);margin-left:auto;background:var(--fill);padding:3px 8px;border-radius:7px}
+.egrid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;padding:8px}
+.egrid span{aspect-ratio:1;border-radius:9px;background:var(--fill);display:grid;place-items:center;font-size:20px}
+.egrid span.sel{outline:2px solid var(--accent);background:rgba(10,132,255,.25)}
+</style>
+</head>
+<body>
+<header>
+  <h1>15 UI suggestions for Blazer</h1>
+  <p>Each mock uses the approved Spotlight look (smaller scale). Tags: <span class="tag ui">UI only</span> I can build now in the shell · <span class="tag engine">needs engine</span> needs a small contract from the backend session · <span class="tag hig">HIG</span> standard macOS behavior.</p>
+</header>
+<div class="grid" id="grid"></div>
+<script>
+const A = window.APPS || {}, SF = window.SF || {};
+const sf = (n, s = 14) => `<span class="sf" style="width:${s}px;height:${s}px;--m:url(${SF[n] || ""})"></span>`;
+const ic = (n) => `<img src="${A[n] || ""}" alt="">`;
+const field = (inner) => `<div class="field">${inner}</div><div class="divider"></div>`;
+const mg = sf("magnifyingglass", 18);
+const row = (icon, t, s, right = "", sel = false) => `<div class="row${sel ? " sel" : ""}">${icon}<span class="txt"><span class="t">${t}</span>${s ? `<span class="s">${s}</span>` : ""}</span>${right}</div>`;
+const panel = (html, extra = "") => `<div class="desk"><div class="panel">${html}</div>${extra}</div>`;
+
+const S = [
+  ["Hold ⌘ to show the number chips",
+   "Chips appear only while ⌘ is held, so the list is quiet until you need ⌘1–⌘9. This is how menus reveal alternates when you hold ⌥.",
+   ["ui", "hig"],
+   panel(field(`${mg}<span>sa</span>`) + `<div class="body">${row(ic("Safari"), "Safari", "Application", `<span class="chip">⌘1</span>`, true)}${row(ic("Slack"), "Slack", "Application", `<span class="chip">⌘2</span>`)}</div>`, `<span class="hold">⌘ held</span>`)],
+  ["Matched letters in bold",
+   "Show why a row matched: the typed letters are bold in the title, as Finder and Mail do for search hits. Helps with fuzzy and initials matches (“vsc” → Visual Studio Code).",
+   ["engine"],
+   panel(field(`${mg}<span>vsc</span>`) + `<div class="body">${row(ic("VSCode"), `<span class="hl">V</span><span class="dim">isual </span><span class="hl">S</span><span class="dim">tudio </span><span class="hl">C</span><span class="dim">ode</span>`, "Application", "", true)}</div>`)],
+  ["Recent searches on ↑",
+   "↑ in the empty field lists your last searches and launches, as in Spotlight. Return reruns one.",
+   ["engine", "hig"],
+   panel(field(`${mg}<span class="ph">Search</span>`) + `<div class="body">${row(`<span class="ico" style="display:grid;place-items:center;color:var(--fg2)">${sf("clock", 18)}</span>`, "left half", "Recent", "", true)}${row(`<span class="ico" style="display:grid;place-items:center;color:var(--fg2)">${sf("clock", 18)}</span>`, "120 usd in eur", "Recent")}</div>`)],
+  ["View name as a token",
+   "Inside a view, its name sits as a token after ‹ (like Spotlight's “iCloud Drive” scope). It's clear where you are, and ⌫ removes the token, which goes back.",
+   ["ui"],
+   panel(field(`${sf("chevron.left", 16)}<span class="token">😀 Emoji</span><span>fire</span>`) + `<div class="egrid"><span class="sel">🔥</span><span>🚒</span><span>🧯</span><span>🎆</span><span>🧨</span><span>🌋</span></div>`)],
+  ["Quick Look with Space or ⌘Y",
+   "The system's own Quick Look panel for files, images and clipboard items, exactly as in Finder. No custom preview code.",
+   ["ui", "hig"],
+   panel(field(`${mg}<span>invoice</span>`) + `<div class="body">${row(ic("PDF"), "Invoice_2.pdf", "PDF document · 41 KB", "", true)}${row(ic("Image"), "Screenshot.png", "PNG image")}</div>`, `<div class="ql"><header><i></i><i></i><i></i></header><div class="img"></div></div>`)],
+  ["Hold ⌘ for the path and the alternate action",
+   "While ⌘ is held, the selected row shows where it lives, and ↩ reveals it in Finder instead of opening it. This is Spotlight's own behavior.",
+   ["ui", "hig"],
+   panel(field(`${mg}<span>roadmap</span>`) + `<div class="body">${row(ic("Markdown"), "Blazer roadmap.md", `${sf("folder", 10)} ~/dev/blazer/docs`, `<span class="chip">⌘↩ Show in Finder</span>`, true)}</div>`, `<span class="hold">⌘ held</span>`)],
+  ["Running apps marked",
+   "A small dot under the icon of apps already running, as in the Dock, plus a “Quit” action in ⌘K.",
+   ["ui"],
+   panel(field(`${mg}<span>s</span>`) + `<div class="body">${row(`<span style="position:relative">${ic("Slack")}<span class="dot"></span></span>`, "Slack", "Application · Running", "", true)}${row(ic("Spotify"), "Spotify", "Application")}</div>`)],
+  ["Fallbacks when nothing matches",
+   "When there are no results, offer useful next steps instead of an empty panel: search the web, ask Claude, or create a snippet from the text.",
+   ["engine"],
+   panel(field(`${mg}<span>kubectl rollout</span>`) + `<div class="body">${row(ic("Safari"), "Search the Web for “kubectl rollout”", "Safari", "", true)}${row(ic("Claude"), "Ask Claude", "Claude")}</div>`)],
+  ["“Add Quick Keys” on hover",
+   "Hovering a command shows an “Add Quick Keys” chip; click it and type “sm” to bind. This is the Tahoe Spotlight flow, with nothing new to learn.",
+   ["ui", "engine"],
+   panel(field(`${mg}<span>timer</span>`) + `<div class="body">${row(ic("Clock"), "Start Timer", "Clock", `<span class="chip">Add Quick Keys</span>`, true)}</div>`)],
+  ["Clipboard: preview, source app and pins",
+   "Clipboard history as a list with a preview, the source app's icon on each item, and pinned items first with a pin glyph.",
+   ["ui"],
+   panel(field(`${sf("chevron.left", 16)}<span class="ph">Clipboard</span>`) + `<div class="split"><div class="body">${row(`<span style="position:relative">${ic("Txt")}<img src="${A.Zed || ""}" style="position:absolute;width:13px;height:13px;right:-3px;bottom:-3px"></span>`, "fn activate(&self…", "text · Zed · 9:23", sf("pin.fill", 11), true)}${row(ic("Safari"), "kitchenstories.com", "URL · 9:07")}</div><div class="pv"><code style="color:var(--fg)">fn activate(&amp;self,<br>&nbsp;id: &amp;str)</code>Copied 9:23 from Zed</div></div>`)],
+  ["Progress in the field",
+   "A script that runs for a while shows the system's spinner at the trailing edge of the field, with the result in a HUD when it finishes. No frozen UI.",
+   ["ui"],
+   panel(field(`${mg}<span>make table</span><span style="margin-left:auto" class="spin"></span>`) + `<div class="body">${row(`<span class="ico" style="font-size:20px;text-align:center">🧮</span>`, "Make Table", "Running…", "", true)}</div>`)],
+  ["Drag results out",
+   "Drag a file, app or clipboard image straight from the list into Mail, Finder or the Dock, the standard drag source every Mac list supports.",
+   ["ui", "hig"],
+   panel(field(`${mg}<span>q4</span>`) + `<div class="body">${row(ic("Sheet"), "Q4 numbers.csv", "CSV · 220 KB", "", true)}</div>`, `<div class="drag">${ic("Sheet")}Q4 numbers.csv</div>`)],
+  ["Window switcher with thumbnails",
+   "“Switch Windows” as a grid of live window thumbnails (ScreenCaptureKit), type to filter, ↩ to focus, like Mission Control in the launcher.",
+   ["ui", "engine"],
+   panel(field(`${sf("chevron.left", 16)}<span class="ph">Switch Windows</span>`) + `<div class="thumbs"><div class="thumb sel"><div class="w"></div>Ghostty — blazer</div><div class="thumb"><div class="w"></div>Zed — Launcher…</div><div class="thumb"><div class="w"></div>Mail — Inbox</div></div>`)],
+  ["Suggestions when it opens",
+   "Optional: one row of your most used apps under the empty field (Spotlight's Applications view starts the same way), ⌘1–⌘5 to launch. Off in compact mode.",
+   ["engine"],
+   panel(field(`${mg}<span class="ph">Search</span>`) + `<div class="apps">${["Safari", "Ghostty", "Zed", "Slack", "Spotify"].map((n, i) => `<span class="app">${ic(n)}${n}</span>`).join("")}</div>`)],
+  ["Categories in the emoji grid",
+   "A stock pop-up button at the trailing edge of the field (“All Categories ▾”) filters the emoji grid, as in Raycast but with the system control.",
+   ["ui", "engine"],
+   panel(field(`${sf("chevron.left", 16)}<span class="ph">Search emoji</span><span class="pop">${sf("square.grid.3x3", 12)} Smileys ${sf("chevron.down", 10)}</span>`) + `<div class="egrid"><span class="sel">😀</span><span>😃</span><span>😄</span><span>😁</span><span>😆</span><span>😅</span></div>`)],
+];
+document.getElementById("grid").innerHTML = S.map(([t, d, tags, mock], i) =>
+  `<section class="card"><h2><span class="n">${String(i + 1).padStart(2, "0")}</span>${t}</h2>${mock}<p>${d}</p><div class="tags">${tags.map((x) => `<span class="tag ${x}">${{ ui: "UI only", engine: "needs engine", hig: "HIG" }[x]}</span>`).join("")}</div></section>`).join("");
+</script>
+</body>
+</html>

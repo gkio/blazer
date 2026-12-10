@@ -1,5 +1,6 @@
 import AppKit
 import BlazerCore
+import BlazerDictation
 import OSLog
 
 nonisolated let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "blazer", category: "app")
@@ -7,18 +8,24 @@ nonisolated let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "blazer"
 /// Composition root: builds the engine and wires it to the platform services.
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let paths = Paths.resolve()
+    /// The assistant's Codex process; outlives launcher rebuilds (reload).
+    private lazy var codex = Codex(workingDirectory: paths.dataDirectory.appending(path: "Assistant"))
     private var engine: Engine?
     private var launcher: LauncherController?
     private var statusItem: StatusItemController?
     private let hotkeys = HotkeyCenter()
     private var hyperKey: HyperKey?
     private var clipboard: ClipboardWatcher?
+    /// Push-to-talk dictation: independent of the engine and of config reloads.
+    private var dictation: Dictation?
 
     /// Deep links received before the engine is ready.
     private var pendingURLs: [URL] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { await start() }
+        dictation = Dictation()
+        dictation?.start()
     }
 
     /// Deep links: `blazer://show` and `blazer://search?q=text`.
@@ -28,13 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         for url in urls where url.scheme == "blazer" {
-            switch url.host() {
-            case "show": launcher?.show()
-            case "search":
-                let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                    .queryItems?.first { $0.name == "q" }?.value
-                launcher?.search(query ?? "")
-            default: log.error("unknown deep link \(url.absoluteString, privacy: .public)")
+            if launcher?.open(deepLink: url) != true {
+                log.error("unknown deep link \(url.absoluteString, privacy: .public)")
             }
         }
     }
@@ -68,7 +70,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         engine.setListener(listener: EngineEvents(
             invalidated: { [weak self] in self?.launcher?.refresh() },
             outcome: { [weak self] outcome in self?.launcher?.handle(outcome) },
-            configChanged: { [weak self] in self?.applySettings() }
+            configChanged: { [weak self] in self?.applySettings() },
+            fetched: { [weak engine] url, body in _ = engine?.fetched(url: url, body: body) }
         ))
         try applySettings(from: engine)
         application(NSApp, open: pendingURLs)
@@ -110,7 +113,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let launcher = LauncherController(
             engine: engine,
             settings: settings,
-            performer: EffectPerformer(theme: settings.appearance)
+            performer: EffectPerformer(theme: settings.appearance),
+            codex: codex
         )
         launcher.onHotkeysChanged = { [weak self] in self?.registerHotkeys() }
         launcher.onRecordingChanged = { [weak self] recording in self?.hotkeys.isEnabled = !recording }
@@ -174,15 +178,35 @@ private final class EngineEvents: EngineListener {
     private let onInvalidated: @MainActor @Sendable () -> Void
     private let onOutcome: @MainActor @Sendable (Outcome) -> Void
     private let onConfigChanged: @MainActor @Sendable () -> Void
+    /// Hands a download back to the engine; runs off the main thread.
+    private let onFetched: @Sendable (String, Data) -> Void
 
     init(
         invalidated: @escaping @MainActor @Sendable () -> Void,
         outcome: @escaping @MainActor @Sendable (Outcome) -> Void,
-        configChanged: @escaping @MainActor @Sendable () -> Void
+        configChanged: @escaping @MainActor @Sendable () -> Void,
+        fetched: @escaping @Sendable (String, Data) -> Void
     ) {
         onInvalidated = invalidated
         onOutcome = outcome
         onConfigChanged = configChanged
+        onFetched = fetched
+    }
+
+    /// The engine's downloads (exchange rates): a plain GET through the
+    /// system's networking (proxies, VPNs, App Transport Security). Only a
+    /// 200 response reaches the engine, which checks the body itself.
+    nonisolated func fetch(url: String) {
+        guard let address = URL(string: url), address.scheme == "https" else { return }
+        Task.detached(priority: .utility) { [onFetched] in
+            do {
+                let (body, response) = try await URLSession.shared.data(from: address)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
+                onFetched(url, body)
+            } catch {
+                log.info("download failed: \(url, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
 
     nonisolated func invalidated() {

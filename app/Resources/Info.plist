@@ -29,6 +29,10 @@
 			</array>
 		</dict>
 	</array>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>The assistant reads and edits your events when you ask it to (“what do I have tomorrow”, “add gym on Thursday”).</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Blazer records while you hold Right Command to dictate and sends the audio to OpenAI for transcription.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 </dict>

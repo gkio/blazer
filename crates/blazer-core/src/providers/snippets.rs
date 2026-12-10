@@ -84,6 +84,8 @@ impl SnippetsProvider {
                     icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
+                    recents: 0,
+                    keep_open: config.keep_open,
                 }),
             },
             store,

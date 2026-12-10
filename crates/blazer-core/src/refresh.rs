@@ -17,6 +17,9 @@ pub struct Freshness {
     pub max_age: Duration,
 }
 
+/// `fresh_at` of an index that must be refreshed whatever its age.
+const NEVER: u64 = u64::MAX;
+
 #[derive(Clone)]
 pub struct Refresher {
     inner: Arc<Inner>,
@@ -50,6 +53,11 @@ impl Refresher {
         }
     }
 
+    /// Marks the index stale, so the next `poke` refreshes it whatever its age.
+    pub fn expire(&self) {
+        self.inner.fresh_at.store(NEVER, Ordering::Release);
+    }
+
     /// Refresh on the calling thread (watcher events).
     pub fn refresh_now(&self) {
         self.inner.run();
@@ -81,10 +89,9 @@ impl Inner {
     }
 
     fn is_stale(&self) -> bool {
-        let age = self
-            .now_ms()
-            .saturating_sub(self.fresh_at.load(Ordering::Acquire));
-        Duration::from_millis(age) > self.max_age
+        let fresh_at = self.fresh_at.load(Ordering::Acquire);
+        fresh_at == NEVER
+            || Duration::from_millis(self.now_ms().saturating_sub(fresh_at)) > self.max_age
     }
 
     fn run(&self) {
@@ -130,6 +137,22 @@ mod tests {
         }
         settle();
         assert_eq!(count.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn an_expired_index_refreshes_however_young() {
+        let (refresher, count) = counting(Duration::from_secs(60));
+        refresher.expire();
+        refresher.poke();
+        settle();
+        assert_eq!(count.load(Ordering::SeqCst), 1);
+        refresher.poke();
+        settle();
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            1,
+            "fresh again after the refresh"
+        );
     }
 
     #[test]

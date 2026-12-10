@@ -293,12 +293,21 @@ fn read_infos(bundles: &[PathBuf]) -> Vec<InfoPlist> {
         let workers: Vec<_> = bundles
             .chunks(chunk)
             .map(|paths| {
-                scope.spawn(move || paths.iter().map(|p| read_info(p)).collect::<Vec<_>>())
+                let worker =
+                    scope.spawn(move || paths.iter().map(|p| read_info(p)).collect::<Vec<_>>());
+                (paths.len(), worker)
             })
             .collect();
+        // One entry per bundle even if a worker panicked: callers zip the two.
         workers
             .into_iter()
-            .flat_map(|w| w.join().unwrap_or_else(|_| Vec::new()))
+            .flat_map(|(len, w)| {
+                w.join().unwrap_or_else(|_| {
+                    std::iter::repeat_with(InfoPlist::default)
+                        .take(len)
+                        .collect()
+                })
+            })
             .collect()
     })
 }

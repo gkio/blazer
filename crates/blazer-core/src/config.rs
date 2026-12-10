@@ -117,6 +117,7 @@ pub struct SearchConfig {
     pub group_by_provider: bool,
     pub top_hit_title: String,
     pub results_title: String,
+    pub recents_title: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -164,6 +165,12 @@ pub struct ProvidersConfig {
     pub url: UrlConfig,
     pub ports: PortsConfig,
     pub system: crate::providers::system::SystemConfig,
+    /// AI Commands; none unless the user writes some.
+    #[serde(default)]
+    pub assistant: AssistantConfig,
+    /// "work hours": working days and hours as an answer.
+    #[serde(default)]
+    pub work_hours: WorkHoursConfig,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -190,6 +197,36 @@ pub struct CalculatorConfig {
     pub icon: String,
     pub timeout_ms: u64,
     pub aliases: BTreeMap<String, String>,
+    pub currency: CurrencyConfig,
+    pub dates: DatesConfig,
+}
+
+/// Currency conversion through downloaded exchange rates.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurrencyConfig {
+    pub enabled: bool,
+    /// Rates older than this are fetched again (still used until then).
+    pub max_age_hours: u64,
+    /// After a fetch that brought nothing, wait this long before the next.
+    pub retry_after_minutes: u64,
+    /// Decimal places of a converted amount.
+    pub decimals: usize,
+    /// ISO code a bare amount ("10 usd") is converted to; empty: none.
+    pub default: String,
+}
+
+/// Date maths and time zones.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DatesConfig {
+    pub enabled: bool,
+    /// strftime patterns (jiff): a date, a time of day, a weekday.
+    pub date_format: String,
+    pub time_format: String,
+    /// Names for zones the IANA database has no city for, or abbreviations,
+    /// lowercase: `pst = "America/Los_Angeles"`.
+    pub zones: BTreeMap<String, String>,
 }
 
 /// Emoji & Symbols picker.
@@ -203,6 +240,8 @@ pub struct GlyphsConfig {
     pub icon: String,
     pub in_root: bool,
     pub layout: crate::model::ScopeLayout,
+    /// Running an item keeps the launcher open in this view.
+    pub keep_open: bool,
     pub include_symbols: bool,
     pub skin_tone: u8,
     pub emoji_kind: String,
@@ -223,6 +262,8 @@ pub struct SnippetsConfig {
     pub icon: String,
     pub in_root: bool,
     pub layout: crate::model::ScopeLayout,
+    /// Running an item keeps the launcher open in this view.
+    pub keep_open: bool,
     pub directories: Vec<String>,
     pub max_depth: usize,
     pub watch_debounce_ms: u64,
@@ -269,6 +310,8 @@ pub struct ClipboardConfig {
     pub icon: String,
     pub in_root: bool,
     pub layout: crate::model::ScopeLayout,
+    /// Running an item keeps the launcher open in this view.
+    pub keep_open: bool,
     pub capture_check_delays_ms: Vec<u64>,
     pub max_items: usize,
     pub max_age_days: u64,
@@ -295,6 +338,7 @@ pub struct ClipboardConfig {
     pub link_label: String,
     pub image_label: String,
     pub files_label: String,
+    pub color_label: String,
     pub pinned_label: String,
     pub text_icon: String,
     pub link_icon: String,
@@ -317,6 +361,10 @@ pub struct ClipboardPreviewConfig {
     /// The dimensions row's value: `{width}`, `{height}`.
     pub dimensions_format: String,
     pub size: String,
+    /// A colour clip's value in each format.
+    pub hex: String,
+    pub rgb: String,
+    pub hsl: String,
     pub copies: String,
     pub last_copied: String,
 }
@@ -354,6 +402,66 @@ pub struct QuicklinkConfig {
     pub alias: Option<String>,
 }
 
+/// Working days and hours ("work", "work hours march").
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct WorkHoursConfig {
+    pub section_title: String,
+    pub kind: String,
+    pub icon: String,
+    pub hours_per_day: f64,
+    /// Weekdays off (public holidays, vacation), as YYYY-MM-DD.
+    pub holidays: Vec<String>,
+}
+
+impl Default for WorkHoursConfig {
+    fn default() -> Self {
+        Self {
+            section_title: "Work Hours".to_owned(),
+            kind: "Work Hours".to_owned(),
+            icon: "clock".to_owned(),
+            hours_per_day: 8.0,
+            holidays: Vec::new(),
+        }
+    }
+}
+
+/// AI Commands: titled prompts run on the selected text.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AssistantConfig {
+    pub weight: f32,
+    pub section_title: String,
+    pub kind: String,
+    pub commands: Vec<AssistantCommandConfig>,
+}
+
+impl Default for AssistantConfig {
+    fn default() -> Self {
+        Self {
+            weight: 1.0,
+            section_title: "AI Commands".to_owned(),
+            kind: "AI Command".to_owned(),
+            commands: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssistantCommandConfig {
+    /// What the row and the answer card show.
+    pub title: String,
+    /// Sent to the assistant, never shown. `{selection}` is replaced by the
+    /// selected text; without it the selection follows the prompt.
+    pub prompt: String,
+    /// `bundled:<name>`, `file:<path>` or an SF Symbol; a sparkle by default.
+    pub icon: Option<String>,
+    /// ⌥↩ on the answer replaces the selection with it (fix grammar...).
+    #[serde(default)]
+    pub replace: bool,
+}
+
 /// Kill Port: processes listening on network ports.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -365,6 +473,8 @@ pub struct PortsConfig {
     pub icon: String,
     pub in_root: bool,
     pub layout: crate::model::ScopeLayout,
+    /// Running an item keeps the launcher open in this view.
+    pub keep_open: bool,
     pub kind: String,
     pub refresh_after_ms: u64,
     pub include_udp: bool,
@@ -520,6 +630,10 @@ impl Config {
 /// Write `key = shortcut` (or remove it with `None`) in the `[hotkeys]` table
 /// of the user's config, keeping their comments and formatting.
 pub fn write_hotkey(path: &Path, key: &str, shortcut: Option<Shortcut>) -> Result<(), ConfigError> {
+    // A symlinked config (dotfiles) is edited where it lives; renaming over
+    // the link would replace it with a copy.
+    let resolved = std::fs::canonicalize(path).ok();
+    let path = resolved.as_deref().unwrap_or(path);
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -560,6 +674,9 @@ pub fn write_hotkey(path: &Path, key: &str, shortcut: Option<Shortcut>) -> Resul
     // Write to a sibling and rename, so a crash never leaves a torn config.
     let tmp = path.with_extension("toml.tmp");
     std::fs::write(&tmp, doc.to_string()).map_err(write_err)?;
+    if let Ok(existing) = std::fs::metadata(path) {
+        std::fs::set_permissions(&tmp, existing.permissions()).map_err(write_err)?;
+    }
     std::fs::rename(&tmp, path).map_err(write_err)
 }
 
@@ -636,5 +753,29 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         assert!(text.starts_with("# mine"));
         assert_eq!(config.hotkeys().unwrap()[0].1.to_string(), "hyper+a");
+    }
+
+    #[test]
+    fn write_hotkey_edits_a_symlinked_config_in_place() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = std::env::temp_dir().join(format!("blazer-config-link-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let real = dir.join("dotfiles.toml");
+        let link = dir.join("config.toml");
+        std::fs::write(&real, "# mine\n").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        symlink(&real, &link).unwrap();
+        write_hotkey(&link, "apps:x", Some("hyper+a".parse().unwrap())).unwrap();
+        let is_link = std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink();
+        let text = std::fs::read_to_string(&real).unwrap();
+        let mode = std::fs::metadata(&real).unwrap().permissions().mode() & 0o777;
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(
+            is_link && text.contains("hyper+a") && mode == 0o600,
+            "{is_link} {mode:o} {text}"
+        );
     }
 }

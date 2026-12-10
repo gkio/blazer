@@ -16,6 +16,8 @@ const PASTE: &str = "paste";
 const COPY: &str = "copy";
 const PASTE_TITLE: &str = "Paste";
 const COPY_TITLE: &str = "Copy";
+/// Two rows of the grid.
+const RECENTS: usize = 18;
 
 /// One emoji or symbol, as generated into `table.rs`.
 pub struct Glyph {
@@ -185,6 +187,8 @@ impl GlyphsProvider {
                     icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
+                    recents: RECENTS,
+                    keep_open: config.keep_open,
                 }),
             },
             settings,

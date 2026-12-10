@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — window and emoji icon options</title>
+<script src="assets.js"></script>
+<style>
+:root{--font:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);-webkit-font-smoothing:antialiased;background:#1c1c1e;color:#e5e5ea;padding:28px}
+h1{font-size:22px;margin-bottom:4px}
+h2.part{font-size:17px;margin:30px 0 14px}
+p.lead{color:#98989d;font-size:13px;margin-bottom:10px;line-height:1.5}
+.variant{display:grid;grid-template-columns:220px 1fr 1fr;gap:18px;align-items:center;margin-bottom:18px}
+.variant h3{font-size:15px}
+.variant h3 small{display:block;font-weight:400;color:#98989d;font-size:12px;margin-top:4px;line-height:1.45}
+.desk{border-radius:16px;padding:14px;background:linear-gradient(115deg,#c9cfe3,#dcd6cf 45%,#6fa8ef 46%,#1f6be8)}
+.dark .desk{background:linear-gradient(115deg,#1b1f2e,#262434 45%,#173a86 46%,#061846)}
+.light{--fg:rgba(0,0,0,.85);--fg2:rgba(0,0,0,.5);--fill:rgba(0,0,0,.06);--fill2:rgba(0,0,0,.1);--sel:rgba(0,0,0,.08);--accent:#007aff;--tile:#8e8e93}
+.dark{--fg:rgba(255,255,255,.92);--fg2:rgba(255,255,255,.55);--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.14);--sel:rgba(255,255,255,.13);--accent:#0a84ff;--tile:#636366}
+.panel{border-radius:24px;padding:6px;backdrop-filter:blur(14px) saturate(190%);background:rgba(255,255,255,.42);box-shadow:0 12px 30px rgba(0,20,60,.18),inset 0 0 0 .5px rgba(255,255,255,.8);color:var(--fg)}
+.dark .panel{background:rgba(28,30,38,.58);box-shadow:0 12px 30px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.2)}
+.row{display:flex;align-items:center;gap:13px;height:50px;padding:0 10px;border-radius:16px}
+.row.sel{background:var(--sel)}
+.ico{width:32px;height:32px;flex:none;display:grid;place-items:center;position:relative}
+.txt{flex:1;display:flex;flex-direction:column}.t{font-size:16px}.s{font-size:12px;color:var(--fg2)}
+.chip{font-size:13px;color:var(--fg2);background:var(--fill2);border-radius:7px;padding:2px 8px}
+.sf{display:inline-block;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat}
+.tile{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#fff}
+.screen{position:relative;width:30px;height:21px;border:1.6px solid var(--fg2);border-radius:4px}
+.screen i{position:absolute;background:var(--accent);border-radius:2px}
+.tile .screen{border-color:rgba(255,255,255,.9);width:22px;height:16px;border-radius:3px}
+.tile .screen i{background:#fff}
+.emoji{font-size:26px;line-height:1}
+.etile{width:32px;height:32px;border-radius:8px;background:var(--fill2);display:grid;place-items:center;font-size:21px}
+</style>
+</head>
+<body>
+<h1>Icons: window actions and emoji</h1>
+<p class="lead">Each option shows real result rows in light and dark. Symbols are the system's own SF Symbols from this Mac; window glyphs are the ones macOS uses in Window ▸ Move &amp; Resize.</p>
+
+<h2 class="part">Window actions (Left Half, Top Left, Maximize, Center, First Third, Next Display…)</h2>
+<div id="win"></div>
+<h2 class="part">Emoji</h2>
+<div id="emo"></div>
+
+<script>
+const SF = window.SF || {};
+const sf = (n, s = 22) => `<span class="sf" style="width:${s}px;height:${s}px;--m:url(${SF[n] || ""})"></span>`;
+const ACTIONS = [
+  ["Left Half", "rectangle.lefthalf.inset.filled", [0, 0, 50, 100], "⌃⌥←"],
+  ["Top Left", "rectangle.inset.topleft.filled", [0, 0, 50, 50], "⌃⌥U"],
+  ["Maximize", "rectangle.inset.filled", [0, 0, 100, 100], "⌃⌥↩"],
+  ["Center", "rectangle.center.inset.filled", [20, 15, 60, 70], "⌃⌥C"],
+  ["First Third", "rectangle.leadingthird.inset.filled", [0, 0, 33.3, 100], "⌃⌥D"],
+  ["Next Display", "rectangle.righthalf.inset.filled.arrow.right", null, "⌃⌥⌘→"],
+];
+const screen = (r) => r ? `<span class="screen"><i style="left:${r[0]}%;top:${r[1]}%;width:${r[2]}%;height:${r[3]}%"></i></span>` : sf("display.2", 22);
+const W = [
+  ["1 — Window-menu symbols", "The exact glyph macOS shows next to each action in Window ▸ Move & Resize, in secondary gray. Most native; nothing drawn by us.",
+    (a) => `<span class="ico" style="color:var(--fg2)">${sf(a[1], 24)}</span>`],
+  ["2 — Window-menu symbols, accent", "Same glyphs in the accent color, so window actions stand out from apps and files in mixed results.",
+    (a) => `<span class="ico" style="color:var(--accent)">${sf(a[1], 24)}</span>`],
+  ["3 — Symbol on a tile", "White glyph on a gray rounded tile, like System Settings icons: sits at the same weight as app icons in the list.",
+    (a) => `<span class="tile" style="background:var(--tile)">${sf(a[1], 20)}</span>`],
+  ["4 — Screen diagram", "A small screen with the target area filled in the accent color, drawn from the engine's target frame, so every layout (even custom ones) gets an exact icon.",
+    (a) => `<span class="ico">${screen(a[2])}</span>`],
+  ["5 — Diagram on a tile", "The screen diagram in white on an accent tile: the Rectangle/Magnet look, strongest of the five.",
+    (a) => `<span class="tile" style="background:var(--accent)">${a[2] ? screen(a[2]) : sf("display.2", 18)}</span>`],
+];
+const rowsW = (f) => ACTIONS.slice(0, 4).map((a, i) => `<div class="row${i === 0 ? " sel" : ""}">${f(a)}<span class="txt"><span class="t">${a[0]}</span><span class="s">Window</span></span><span class="chip">${a[3]}</span></div>`).join("");
+document.getElementById("win").innerHTML = W.map(([t, d, f]) =>
+  `<section class="variant"><h3>${t}<small>${d}</small></h3><div class="light"><div class="desk"><div class="panel">${rowsW(f)}</div></div></div><div class="dark"><div class="desk"><div class="panel">${rowsW(f)}</div></div></div></section>`).join("");
+
+const EMO = [["🔥", "Fire"], ["🚀", "Rocket"], ["👍", "Thumbs Up"]];
+const cmd = (icon) => `<div class="row">${icon}<span class="txt"><span class="t">Search Emoji &amp; Symbols</span><span class="s">Command</span></span><span class="chip">⌘4</span></div>`;
+const E = [
+  ["1 — Emoji as the icon", "The emoji itself at icon size, no background; the command keeps the system face symbol in gray.",
+    (e) => `<span class="ico emoji">${e}</span>`, `<span class="ico" style="color:var(--fg2)">${sf("face.smiling", 24)}</span>`],
+  ["2 — Emoji on a tile", "The emoji on the same subtle rounded tile as the emoji grid, so results and the grid look alike.",
+    (e) => `<span class="etile">${e}</span>`, `<span class="etile" style="color:var(--fg2)">${sf("face.smiling", 20)}</span>`],
+  ["3 — Yellow command tile", "Emoji rows as plain emoji; the command gets a yellow tile with a white face, like a System Settings icon, easy to spot.",
+    (e) => `<span class="ico emoji">${e}</span>`, `<span class="tile" style="background:#ffcc00">${sf("face.smiling.inverse", 20)}</span>`],
+  ["4 — 😀 as the command icon", "The command shows a grinning emoji itself; rows show their emoji. Playful, no symbols at all.",
+    (e) => `<span class="ico emoji">${e}</span>`, `<span class="ico emoji">😀</span>`],
+  ["5 — Larger emoji, shortcode chip", "Emoji at 30 pt and a “:fire:” chip on the right, so you learn the shortcode you can type.",
+    (e) => `<span class="ico emoji" style="font-size:30px">${e}</span>`, `<span class="ico" style="color:var(--fg2)">${sf("face.smiling", 24)}</span>`, true],
+];
+const rowsE = ([, , f, c, chip]) => EMO.map(([e, n], i) => `<div class="row${i === 0 ? " sel" : ""}">${f(e)}<span class="txt"><span class="t">${n}</span><span class="s">Emoji</span></span>${chip ? `<span class="chip">:${n.toLowerCase().replace(/ /g, "_")}:</span>` : `<span class="chip">⌘${i + 1}</span>`}</div>`).join("") + cmd(c);
+document.getElementById("emo").innerHTML = E.map((v) =>
+  `<section class="variant"><h3>${v[0]}<small>${v[1]}</small></h3><div class="light"><div class="desk"><div class="panel">${rowsE(v)}</div></div></div><div class="dark"><div class="desk"><div class="panel">${rowsE(v)}</div></div></div></section>`).join("");
+</script>
+</body>
+</html>

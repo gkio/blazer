@@ -2,13 +2,15 @@
 //! process name or PID, and killed with one key.
 //!
 //! Sockets come from the kernel's process table through `libproc` (the
-//! `listeners` crate, ~4 ms) rather than by running `lsof` (~100 ms). The
-//! list is read when the scope is queried and is older than
-//! `refresh_after_ms`, and right after a kill: never on a timer.
+//! `listeners` crate, 3–20 ms) rather than by running `lsof` (~100 ms). That
+//! is too slow for a keystroke on the main thread, so a query serves the
+//! current list and, when it is older than `refresh_after_ms` (or a kill
+//! made it wrong), reads it again in the background: never on a timer.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use arc_swap::ArcSwap;
 use listeners::{Listener, Protocol, SocketState};
@@ -21,6 +23,7 @@ use crate::provider::{
     Host, Placement, Provider, ProviderError, ProviderInfo, Scope, Sink, Snapshot,
 };
 use crate::query::{Haystack, Query};
+use crate::refresh::Refresher;
 
 pub const ID: &str = "ports";
 const KILL: &str = "kill";
@@ -209,15 +212,39 @@ impl Settings {
 pub struct PortsProvider {
     info: ProviderInfo,
     settings: Arc<Settings>,
-    index: ArcSwap<Index>,
-    /// When the index was last read from the system; `None`: never/stale.
-    read_at: Mutex<Option<Instant>>,
+    index: Arc<ArcSwap<Index>>,
+    refresher: Refresher,
     host: Arc<dyn Host>,
 }
 
 impl PortsProvider {
     pub fn new(config: &PortsConfig, settings: Settings, host: Arc<dyn Host>) -> Self {
         let settings = Arc::new(settings);
+        let index = Arc::new(ArcSwap::from_pointee(Index::new(
+            Vec::new(),
+            Arc::clone(&settings),
+        )));
+        let refresher = Refresher::new(settings.refresh_after, {
+            let settings = Arc::clone(&settings);
+            let index = Arc::clone(&index);
+            let host = Arc::clone(&host);
+            // The first read fills a list nobody has seen yet.
+            let read_before = AtomicBool::new(false);
+            move || match listeners::get_all() {
+                Ok(sockets) => {
+                    let ports = group(sockets, settings.include_udp);
+                    let changed = !index.load().entries.iter().map(|e| &e.port).eq(&ports);
+                    index.store(Arc::new(Index::new(ports, Arc::clone(&settings))));
+                    if read_before.swap(true, Ordering::Relaxed) && changed {
+                        host.invalidated();
+                    }
+                }
+                Err(e) => log::warn!("cannot list listening ports: {e}"),
+            }
+        });
+        // Read once now, off the caller's thread, so the scope opens filled.
+        refresher.expire();
+        refresher.poke();
         Self {
             info: ProviderInfo {
                 id: ID,
@@ -231,30 +258,15 @@ impl PortsProvider {
                     icon: Icon::from_spec(&config.icon),
                     in_root: config.in_root,
                     layout: config.layout,
+                    recents: 0,
+                    keep_open: config.keep_open,
                 }),
             },
-            index: ArcSwap::from_pointee(Index::new(Vec::new(), Arc::clone(&settings))),
             settings,
-            read_at: Mutex::new(None),
+            index,
+            refresher,
             host,
         }
-    }
-
-    /// Re-read the sockets if the index is older than `refresh_after`.
-    fn refresh_if_stale(&self) {
-        let mut read_at = self.read_at.lock().unwrap_or_else(PoisonError::into_inner);
-        if read_at.is_some_and(|at| at.elapsed() < self.settings.refresh_after) {
-            return;
-        }
-        match listeners::get_all() {
-            Ok(sockets) => {
-                let ports = group(sockets, self.settings.include_udp);
-                self.index
-                    .store(Arc::new(Index::new(ports, Arc::clone(&self.settings))));
-            }
-            Err(e) => log::warn!("cannot list listening ports: {e}"),
-        }
-        *read_at = Some(Instant::now());
     }
 
     fn signal(&self, id: &str, signal: Signal) -> Result<Outcome, ProviderError> {
@@ -272,7 +284,7 @@ impl PortsProvider {
         })?;
         let text = format!("Stopped {} on port {}", port.name, port.port);
         // The next query re-reads the sockets; tell the shell to ask.
-        *self.read_at.lock().unwrap_or_else(PoisonError::into_inner) = None;
+        self.refresher.expire();
         self.host.invalidated();
         Ok(Outcome::stay(vec![Effect::Hud { text }]))
     }
@@ -284,7 +296,7 @@ impl Provider for PortsProvider {
     }
 
     fn snapshot(&self) -> Arc<dyn Snapshot> {
-        self.refresh_if_stale();
+        self.refresher.poke();
         self.index.load_full()
     }
 

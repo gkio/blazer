@@ -1,6 +1,7 @@
 //! Built-in providers.
 
 pub mod apps;
+pub mod assistant;
 pub mod calculator;
 pub mod clipboard;
 pub mod commands;
@@ -12,3 +13,4 @@ pub mod snippets;
 pub mod system;
 pub mod url;
 pub mod windows;
+pub mod work_hours;

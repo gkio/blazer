@@ -7,7 +7,7 @@
 //! content-addressed files next to the database. Everything is created
 //! owner-only (0600 files, 0700 directory): the history can hold secrets.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
@@ -77,6 +77,11 @@ pub enum Op {
 /// Blobs captured but not yet written, readable by anyone who needs the
 /// file before the writer gets to it.
 pub type Pending = Arc<Mutex<HashMap<String, Arc<[u8]>>>>;
+
+/// Blobs whose last clip was deleted, awaiting the writer. Copying the same
+/// data again takes its hash back out before reusing the file, so the
+/// writer deletes only files no clip has claimed since.
+pub type Doomed = Arc<Mutex<HashSet<String>>>;
 
 /// Location of a clip's data files, and of the spool directory the shell
 /// writes large pasteboard data into.
@@ -205,7 +210,8 @@ fn migrate(connection: &Connection) -> Result<(), PersistError> {
     connection.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
-         PRAGMA foreign_keys = ON;",
+         PRAGMA foreign_keys = ON;
+         PRAGMA secure_delete = ON;",
     )?;
     let version: i64 = connection.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version < SCHEMA_VERSION {
@@ -294,11 +300,16 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub fn start(connection: Connection, blobs: Option<Blobs>, pending: Pending) -> Self {
+    pub fn start(
+        connection: Connection,
+        blobs: Option<Blobs>,
+        pending: Pending,
+        doomed: Doomed,
+    ) -> Self {
         let (sender, receiver) = mpsc::channel();
         let thread = std::thread::Builder::new()
             .name("blazer-clipboard-writer".into())
-            .spawn(move || run(&connection, blobs.as_ref(), &pending, &receiver))
+            .spawn(move || run(&connection, blobs.as_ref(), &pending, &doomed, &receiver))
             .inspect_err(|e| log::error!("clipboard history will not be saved: {e}"))
             .ok();
         Self {
@@ -330,10 +341,16 @@ impl Drop for Writer {
     }
 }
 
-fn run(connection: &Connection, blobs: Option<&Blobs>, pending: &Pending, receiver: &Receiver<Op>) {
+fn run(
+    connection: &Connection,
+    blobs: Option<&Blobs>,
+    pending: &Pending,
+    doomed: &Doomed,
+    receiver: &Receiver<Op>,
+) {
     while let Ok(first) = receiver.recv() {
         let batch: Vec<Op> = std::iter::once(first).chain(receiver.try_iter()).collect();
-        if let Err(e) = apply(connection, blobs, pending, batch) {
+        if let Err(e) = apply(connection, blobs, pending, doomed, batch) {
             log::error!("clipboard history not saved: {e}");
         }
     }
@@ -343,6 +360,7 @@ fn apply(
     connection: &Connection,
     blobs: Option<&Blobs>,
     pending: &Pending,
+    doomed: &Doomed,
     batch: Vec<Op>,
 ) -> Result<(), PersistError> {
     // Blob files first: a row must never point at a missing file.
@@ -390,8 +408,12 @@ fn apply(
     }
     transaction.commit()?;
     if let Some(blobs) = blobs {
+        // Under the lock, so a copy can't claim a file as it goes.
+        let mut doomed = doomed.lock().unwrap_or_else(PoisonError::into_inner);
         for hash in &orphans {
-            blobs.remove(hash);
+            if doomed.remove(hash) {
+                blobs.remove(hash);
+            }
         }
     }
     for reply in replies {

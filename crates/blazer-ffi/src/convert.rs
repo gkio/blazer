@@ -154,6 +154,17 @@ impl From<core::Icon> for Icon {
                 width,
                 height,
             },
+            core::Icon::Color {
+                red,
+                green,
+                blue,
+                alpha,
+            } => Self::Color {
+                red,
+                green,
+                blue,
+                alpha,
+            },
         }
     }
 }
@@ -230,6 +241,7 @@ impl From<core::Effect> for Effect {
                 title,
                 placeholder,
                 layout,
+                keep_open,
             } => Self::EnterScope {
                 scope,
                 title,
@@ -239,6 +251,7 @@ impl From<core::Effect> for Effect {
                     core::ScopeLayout::Grid => ScopeLayout::Grid,
                     core::ScopeLayout::Preview => ScopeLayout::Preview,
                 },
+                keep_open,
             },
             core::Effect::SetQuery { text } => Self::SetQuery { text },
             core::Effect::RecordHotkey { key } => Self::RecordHotkey { key },
@@ -268,6 +281,7 @@ impl From<core::Effect> for Effect {
             },
             core::Effect::ArrangeWindow { action } => Self::ArrangeWindow { action },
             core::Effect::ReloadConfig => Self::ReloadConfig,
+            core::Effect::ShowDesktop => Self::ShowDesktop,
             core::Effect::Quit => Self::Quit,
         }
     }

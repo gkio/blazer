@@ -22,6 +22,10 @@ final class LauncherController: NSObject {
     private let engine: Engine
     private let settings: Settings
     private let performer: EffectPerformer
+    private let codex: Codex
+    /// Set while the launcher talks to the assistant (Quick AI or Chat)
+    /// instead of searching.
+    private var assistant: Assistant?
     private let style: LauncherStyle
     private let view: LauncherView
     private let window: LauncherWindow
@@ -30,7 +34,7 @@ final class LauncherController: NSObject {
     private var results: EngineResults
     private var recorder: HotkeyRecorder?
     /// Set while the list shows one provider's items (Clipboard History...).
-    private var scope: (id: String, placeholder: String, layout: LauncherView.Layout)?
+    private var scope: (id: String, placeholder: String, layout: LauncherView.Layout, keepOpen: Bool)?
     /// The list was opened with ↓ on an empty field (compact mode).
     private var expandedByArrow = false
     /// Hides on a click anywhere else; installed only while visible.
@@ -43,10 +47,11 @@ final class LauncherController: NSObject {
 
     private var theme: Appearance { settings.appearance }
 
-    init(engine: Engine, settings: Settings, performer: EffectPerformer) {
+    init(engine: Engine, settings: Settings, performer: EffectPerformer, codex: Codex) {
         self.engine = engine
         self.settings = settings
         self.performer = performer
+        self.codex = codex
         style = LauncherStyle(settings.appearance)
         view = LauncherView(style: style)
         window = LauncherWindow(content: view)
@@ -63,8 +68,9 @@ final class LauncherController: NSObject {
             results.menuForRow = { [weak self] index in self?.actionsMenu(index: index) }
         }
         view.searchField.onSubmit = { [weak self] in self?.activateSelection() }
-        view.searchField.onBack = { [weak self] in self?.leaveScope() }
+        view.searchField.onBack = { [weak self] in self?.goBack() }
         display(results)
+        watchOutsideClicks() // installed here, not on the first show
     }
 
     // MARK: - Window
@@ -76,31 +82,41 @@ final class LauncherController: NSObject {
     }
 
     /// The window and its views stay alive between shows, already reset when
-    /// they were hidden: showing is a query, a frame and orderFront.
+    /// they were hidden: showing is a frame, orderFront and a query.
+    ///
+    /// Key focus is asked for first: keys typed right after the hotkey go to
+    /// whichever window the WindowServer has as key, so every millisecond
+    /// before `makeKey` is a keystroke landing in the app underneath or
+    /// queueing behind the show. The query still runs in this turn, so the
+    /// first frame shows its result. Work the first frame and keystroke
+    /// don't need runs after them.
     func show() {
-        onWillShowContent?()
         FrameTiming.measure("Show") {
-            refresh() // the index may have changed while hidden
             position()
             window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(view.searchField.field)
             view.searchField.field.currentEditor()?.selectAll(nil)
+            refresh() // the index may have changed while hidden
         }
         watchOutsideClicks()
+        DispatchQueue.main.async { [weak self] in
+            self?.onWillShowContent?() // a new clip refreshes the list when captured
+            self?.codex.warmUp() // the assistant's process is ready before a question
+        }
     }
 
     func hide() {
         guard window.isVisible else { return }
+        log.error("DBG hide\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"), privacy: .public)")
         cancelRecording()
         window.orderOut(nil)
-        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
-        outsideClicks = nil
         reset()
     }
 
     /// Every close starts the next open fresh, as in Spotlight: root search,
     /// empty query, no arguments. Done while hidden, so it is never seen.
     private func reset() {
+        leaveAssistant()
         expandedByArrow = false
         showArguments(of: nil)
         if scope != nil { leaveScope() } else { setQuery("") }
@@ -109,6 +125,11 @@ final class LauncherController: NSObject {
     /// Clicks that don't take key status from the panel (menu bar, Dock, the
     /// app it floats over) still close it, as in Spotlight. A global monitor
     /// sees only events for other apps, so clicks in the launcher pass.
+    ///
+    /// Installed once and kept: adding a global monitor is a synchronous
+    /// WindowServer round trip (measured 5–90 ms) that sat on every show,
+    /// in front of the first keystroke. While hidden a click only reaches
+    /// `hide()`, which returns at once.
     private func watchOutsideClicks() {
         guard settings.behavior.hideOnBlur, outsideClicks == nil else { return }
         outsideClicks = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
@@ -116,28 +137,33 @@ final class LauncherController: NSObject {
         }
     }
 
-    /// Opens the launcher with `text` as the query.
+    /// Opens the launcher with `text` as the query, in search (not in a
+    /// conversation with the assistant).
     func search(_ text: String) {
         show()
+        leaveAssistant()
         setQuery(text)
         view.searchField.field.currentEditor()?.moveToEndOfDocument(nil)
     }
 
     func close() {
         hide()
+        if let outsideClicks { NSEvent.removeMonitor(outsideClicks) }
+        outsideClicks = nil
         window.close()
     }
 
     /// Re-runs the current query (index changed, hotkey assigned, ...).
     func refresh() {
+        guard assistant == nil else { return } // the field holds a question, not a query
         let text = view.searchField.text
         apply(scope.map { engine.queryScope(scope: $0.id, text: text) } ?? engine.query(text: text))
     }
 
-    private func enterScope(_ id: String, placeholder: String, layout: ScopeLayout) {
+    private func enterScope(_ id: String, placeholder: String, layout: ScopeLayout, keepOpen: Bool) {
         onWillShowContent?()
-        scope = (id, placeholder, LauncherView.Layout(layout))
-        view.searchField.setScoped(true)
+        scope = (id, placeholder, LauncherView.Layout(layout), keepOpen)
+        view.searchField.setLeading(.back)
         view.searchField.setPlaceholder(placeholder)
         setQuery("")
     }
@@ -145,7 +171,7 @@ final class LauncherController: NSObject {
     private func leaveScope() {
         guard scope != nil else { return }
         scope = nil
-        view.searchField.setScoped(false)
+        view.searchField.setLeading(.search)
         view.searchField.setPlaceholder(nil)
         setQuery("")
     }
@@ -164,6 +190,9 @@ final class LauncherController: NSObject {
     /// Only the root collapses; a view (Clipboard History...) stays open
     /// and shows its items or "No Results", so it never jumps while loading.
     private var isCollapsed: Bool {
+        // Quick AI is just the bar until there's something to show; a command
+        // shows its quote even while it waits for input.
+        if let assistant { return assistant.mode == .quick && assistant.messages.isEmpty && assistant.command?.selection == nil }
         guard scope == nil else { return false }
         return results.count == 0 || (settings.behavior.compact && view.searchField.text.isEmpty && !expandedByArrow)
     }
@@ -204,7 +233,10 @@ final class LauncherController: NSObject {
     }
 
     /// The engine decides how a scope presents its items; the root is a list.
-    private var layout: LauncherView.Layout { scope?.layout ?? .list }
+    private var layout: LauncherView.Layout {
+        if let assistant { return assistant.mode == .quick ? .answer : .chat }
+        return scope?.layout ?? .list
+    }
 
     private func selectionChanged(_ index: Int?) {
         showArguments(of: index)
@@ -266,7 +298,10 @@ final class LauncherController: NSObject {
     /// Effects that concern the launcher are handled here; the rest go to
     /// the performer. Also receives outcomes that finish asynchronously.
     func handle(_ outcome: Outcome) {
-        if outcome.dismiss { hide() }
+        // Blazer's own deep links (a quicklink to blazer://chat) stay in the
+        // launcher: no hiding and showing again.
+        if let link = outcome.effects.lazy.compactMap(\.blazerLink).first, open(deepLink: link) { return }
+        if outcome.dismiss, scope?.keepOpen != true { hide() }
         for effect in outcome.effects {
             switch effect {
             case let .setQuery(text):
@@ -274,9 +309,9 @@ final class LauncherController: NSObject {
                 setQuery(text)
             case let .recordHotkey(key):
                 startRecording(for: key)
-            case let .enterScope(id, _, placeholder, layout):
+            case let .enterScope(id, _, placeholder, layout, keepOpen):
                 if !window.isVisible { show() }
-                enterScope(id, placeholder: placeholder, layout: layout)
+                enterScope(id, placeholder: placeholder, layout: layout, keepOpen: keepOpen)
             case .reloadConfig:
                 onReloadConfig?()
             case let .arrangeWindow(action):
@@ -333,6 +368,7 @@ final class LauncherController: NSObject {
     /// run matching actions.
     private func handleKeyEquivalent(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if let assistant { return handleAssistantKey(event, modifiers: modifiers, assistant) }
         if modifiers == .command, event.keyCode == kVK_ANSI_K {
             showActions()
             return true
@@ -352,6 +388,196 @@ final class LauncherController: NSObject {
     /// Digit keys 1…9 by position, so ⌘-numbers work on every layout.
     private static let digitKeys = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         .prefix(ResultList.numberedRows)
+
+    // MARK: - Assistant
+
+    /// `blazer://show`, `blazer://search?q=…`, `blazer://ai?q=…` (Quick AI)
+    /// and `blazer://chat?q=…`; `q` is optional. False for other links.
+    func open(deepLink url: URL) -> Bool {
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value
+        switch url.host() {
+        case "show": show()
+        case "search": search(query ?? "")
+        case "ai": enterAssistant(.quick, asking: query)
+        case "chat": enterAssistant(.chat, asking: query)
+        case "command": runCommand(url)
+        default: return false
+        }
+        return true
+    }
+
+    /// An AI Command (`blazer://command?title=…&prompt=…&icon=…`): reads
+    /// the selection in the app the user is in, then opens the answer card
+    /// already asking.
+    private func runCommand(_ url: URL) {
+        let fields = Dictionary(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.map { ($0.name, $0.value ?? "") } ?? [],
+                                uniquingKeysWith: { first, _ in first })
+        guard let title = fields["title"], let prompt = fields["prompt"] else { return }
+        Task {
+            var selection: Selection.Text?
+            if Assistant.Command.usesSelection(prompt) {
+                selection = await Selection.read()
+                guard selection != nil else {
+                    performer.perform(.hud(text: String(localized: "Select some text first")))
+                    return
+                }
+            }
+            let command = Assistant.Command(title: title, icon: fields["icon"] ?? "sparkles", prompt: prompt,
+                                            selection: selection, replaces: fields["replace"] == "1")
+            enterAssistant(.quick, asking: nil)
+            guard let assistant else { return }
+            assistant.command = command
+            // A command that needs input waits for it; the others ask now.
+            if !command.needsInput { assistant.ask(command.message(), showing: command.title) }
+            renderAssistant()
+        }
+    }
+
+    /// Switches the launcher to the assistant, asking `question` if given.
+    private func enterAssistant(_ mode: Assistant.Mode, asking question: String?) {
+        if !window.isVisible { show() }
+        if scope != nil { leaveScope() }
+        showArguments(of: nil)
+        assistant?.end()
+        let assistant = Assistant(codex: codex, mode: mode)
+        assistant.onChange = { [weak self] in self?.renderAssistant() }
+        self.assistant = assistant
+        view.searchField.setLeading(mode == .quick ? .assistant : .back)
+        view.searchField.setPlaceholder(String(localized: "Ask anything"))
+        view.searchField.text = ""
+        if let question, !question.isEmpty {
+            assistant.ask(question)
+            if mode == .quick { view.searchField.text = question }
+        }
+        renderAssistant()
+        view.searchField.focusQuery()
+    }
+
+    /// Back to searching; the conversation ends.
+    private func leaveAssistant() {
+        guard let assistant else { return }
+        assistant.end()
+        self.assistant = nil
+        view.searchField.setLeading(.search)
+        view.searchField.setToken(nil, icon: nil)
+        view.searchField.setPlaceholder(nil)
+        view.chat.setQuote(source: nil, text: nil)
+        setQuery("")
+    }
+
+    /// The ‹ button: out of the assistant, or out of a view.
+    private func goBack() {
+        if assistant != nil { leaveAssistant() } else { leaveScope() }
+    }
+
+    private func renderAssistant() {
+        guard let assistant else { return }
+        let command = assistant.mode == .quick ? assistant.command : nil
+        view.searchField.setToken(command?.title, icon: command.flatMap { icons.image(for: Icon(spec: $0.icon)) })
+        if let command {
+            let waiting = command.needsInput && assistant.messages.isEmpty
+            view.searchField.setPlaceholder(waiting ? String(localized: "What should it say?") : String(localized: "Ask a follow-up"))
+        }
+        view.chat.setQuote(source: command?.selection?.source, text: command?.selection?.text)
+        view.chat.setHints(hints(for: assistant))
+        view.layout = layout
+        view.chat.show(assistant.messages, thinking: assistant.isThinking)
+        resize()
+    }
+
+    /// The footer's keys: Chat's, an AI Command's, none for Quick AI.
+    private func hints(for assistant: Assistant) -> [(key: String, action: String)] {
+        switch assistant.mode {
+        case .chat:
+            return [("↩", String(localized: "Send")), ("⌘N", String(localized: "New Chat")), ("esc", String(localized: "Back"))]
+        case .quick:
+            guard let command = assistant.command else { return [] }
+            return [("↩", String(localized: "Copy"))]
+                + (command.replaces ? [("⌥↩", String(localized: "Replace"))] : [])
+                + [("⌘↩", String(localized: "Continue in Chat")), ("esc", String(localized: "Close"))]
+        }
+    }
+
+    /// The answer on the clipboard, then close (↩ on an AI Command's card).
+    private func copyAnswer(_ assistant: Assistant) {
+        guard let answer = assistant.lastAnswer, !assistant.isStreaming else { return }
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(answer, forType: .string)
+        hide()
+        performer.perform(.hud(text: String(localized: "Copied")))
+    }
+
+    /// The answer in place of the selection (⌥↩, for commands that allow it).
+    private func replaceSelection(_ assistant: Assistant) {
+        guard assistant.command?.replaces == true, let answer = assistant.lastAnswer, !assistant.isStreaming else { return }
+        hide()
+        performer.perform(.paste(content: [Representation(uti: "public.utf8-plain-text", data: .text(text: answer))]))
+    }
+
+    /// ↩ asks; esc stops a reply, then clears the field, then goes back
+    /// (Chat) or closes (Quick AI); ⌫ on an empty field leaves Chat. On an
+    /// AI Command's card ↩ copies the answer, or asks a typed follow-up in
+    /// Chat, and ⌥↩ replaces the selection.
+    private func assistantCommand(_ selector: Selector, _ assistant: Assistant) -> Bool {
+        let text = view.searchField.text
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)) where assistant.command != nil && assistant.mode == .quick:
+            if let command = assistant.command, command.needsInput, assistant.messages.isEmpty {
+                guard !text.isEmpty else { return true }
+                assistant.ask(command.message(input: text), showing: command.title)
+                view.searchField.text = ""
+            } else if text.isEmpty {
+                copyAnswer(assistant)
+            } else {
+                assistant.mode = .chat
+                view.searchField.setLeading(.back)
+                assistant.ask(text)
+                view.searchField.text = ""
+            }
+        case #selector(NSResponder.insertNewlineIgnoringFieldEditor(_:)):
+            replaceSelection(assistant)
+        case #selector(NSResponder.insertNewline(_:)):
+            assistant.ask(text)
+            if assistant.mode == .chat { view.searchField.text = "" }
+        case #selector(NSResponder.cancelOperation(_:)):
+            if assistant.stop() {
+                return true
+            } else if !text.isEmpty {
+                view.searchField.text = ""
+            } else if assistant.mode == .chat {
+                leaveAssistant()
+            } else {
+                hide()
+            }
+        case #selector(NSResponder.deleteBackward(_:)) where text.isEmpty && assistant.mode == .chat:
+            leaveAssistant()
+        case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
+            break // nothing to move to
+        default:
+            return false
+        }
+        return true
+    }
+
+    /// ⌘↩ continues Quick AI as a Chat; ⌘N starts a new conversation.
+    private func handleAssistantKey(_ event: NSEvent, modifiers: NSEvent.ModifierFlags, _ assistant: Assistant) -> Bool {
+        guard modifiers == .command else { return false }
+        switch Int(event.keyCode) {
+        case kVK_Return where assistant.mode == .quick:
+            assistant.mode = .chat
+            view.searchField.setLeading(.back)
+            view.searchField.setPlaceholder(String(localized: "Ask anything"))
+            view.searchField.text = ""
+            renderAssistant()
+        case kVK_ANSI_N:
+            assistant.startOver()
+            view.searchField.text = ""
+        default:
+            return false
+        }
+        return true
+    }
 
     // MARK: - Hotkey recording
 
@@ -396,6 +622,7 @@ private struct ActionRef {
 
 extension LauncherController: NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
+        log.error("DBG resignKey key=\(String(describing: NSApp.keyWindow), privacy: .public) front=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "-", privacy: .public) event=\(String(describing: NSApp.currentEvent), privacy: .public)")
         if settings.behavior.hideOnBlur { hide() }
     }
 }
@@ -404,12 +631,14 @@ extension LauncherController: NSWindowDelegate {
 
 extension LauncherController: NSTextFieldDelegate {
     func controlTextDidChange(_ notification: Notification) {
+        guard assistant == nil else { return }
         FrameTiming.measure("Keystroke") { refresh() }
     }
 
     /// Navigation keys arrive as text-system commands, which also covers the
     /// Emacs bindings (⌃N/⌃P) for free.
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if let assistant { return assistantCommand(selector, assistant) }
         switch selector {
         case #selector(NSResponder.moveDown(_:)):
             if isCollapsed, results.count > 0 {
@@ -506,4 +735,26 @@ private extension LauncherView.Layout {
 private struct QueryIdentity: Equatable {
     let scope: String?
     let text: String
+}
+
+private extension Effect {
+    /// The link, if this opens one of Blazer's own deep links.
+    var blazerLink: URL? {
+        guard case let .open(target, _) = self, let url = URL(string: target), url.scheme == "blazer" else { return nil }
+        return url
+    }
+}
+
+private extension Icon {
+    /// An icon as the config writes it: `bundled:<name>`, `file:<path>`, else
+    /// an SF Symbol (the engine's `Icon::from_spec`).
+    init(spec: String) {
+        if spec.hasPrefix("bundled:") {
+            self = .bundled(name: String(spec.dropFirst("bundled:".count)))
+        } else if spec.hasPrefix("file:") {
+            self = .file(path: String(spec.dropFirst("file:".count)))
+        } else {
+            self = .symbol(name: spec)
+        }
+    }
 }

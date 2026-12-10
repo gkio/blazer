@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — command group icon options</title>
+<script src="assets.js"></script>
+<style>
+:root{--font:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);-webkit-font-smoothing:antialiased;background:#1c1c1e;color:#e5e5ea;padding:28px}
+h1{font-size:22px;margin-bottom:4px}
+p.lead{color:#98989d;font-size:13px;margin-bottom:20px;line-height:1.5}
+.variant{display:grid;grid-template-columns:220px 1fr 1fr;gap:18px;align-items:center;margin-bottom:18px}
+.variant h3{font-size:15px}
+.variant h3 small{display:block;font-weight:400;color:#98989d;font-size:12px;margin-top:4px;line-height:1.45}
+.desk{border-radius:16px;padding:14px;background:linear-gradient(115deg,#c9cfe3,#dcd6cf 45%,#6fa8ef 46%,#1f6be8)}
+.dark .desk{background:linear-gradient(115deg,#1b1f2e,#262434 45%,#173a86 46%,#061846)}
+.light{--fg:rgba(0,0,0,.85);--fg2:rgba(0,0,0,.5);--fill:rgba(0,0,0,.06);--fill2:rgba(0,0,0,.1);--sel:rgba(0,0,0,.08);--accent:#007aff}
+.dark{--fg:rgba(255,255,255,.92);--fg2:rgba(255,255,255,.55);--fill:rgba(255,255,255,.08);--fill2:rgba(255,255,255,.14);--sel:rgba(255,255,255,.13);--accent:#0a84ff}
+.panel{border-radius:24px;padding:6px;backdrop-filter:blur(14px) saturate(190%);background:rgba(255,255,255,.42);box-shadow:0 12px 30px rgba(0,20,60,.18),inset 0 0 0 .5px rgba(255,255,255,.8);color:var(--fg)}
+.dark .panel{background:rgba(28,30,38,.58);box-shadow:0 12px 30px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.2)}
+.row{display:flex;align-items:center;gap:13px;height:46px;padding:0 10px;border-radius:16px}
+.row.sel{background:var(--sel)}
+.txt{flex:1;display:flex;flex-direction:column}.t{font-size:15px}.s{font-size:12px;color:var(--fg2)}
+.chip{font-size:13px;color:var(--fg2);background:var(--fill2);border-radius:7px;padding:2px 8px}
+.sf{display:inline-block;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat}
+.ico{width:32px;height:32px;flex:none;display:grid;place-items:center}
+.tile{width:32px;height:32px;flex:none;border-radius:8px;display:grid;place-items:center;color:#fff}
+.grad{box-shadow:inset 0 .5px 0 rgba(255,255,255,.45),0 1px 2px rgba(0,0,0,.18)}
+.screen{position:relative;width:22px;height:16px;border:1.6px solid rgba(255,255,255,.9);border-radius:3px}
+.screen i{position:absolute;background:#fff;border-radius:2px}
+.app{width:32px;height:32px}
+</style>
+</head>
+<body>
+<h1>Command group icons</h1>
+<p class="lead">Rows as they appear in search. The last row is a window action with the icon you chose (diagram on an accent tile), so you can see how each option sits beside it. Light and dark.</p>
+<div id="list"></div>
+<script>
+const SF = window.SF || {}, A = window.APPS || {};
+const sf = (n, s = 20) => `<span class="sf" style="width:${s}px;height:${s}px;--m:url(${SF[n] || ""})"></span>`;
+// name, symbol, color (System Settings palette), real app stand-in
+const G = [
+  ["Clipboard History", "list.clipboard", "#0a84ff", "Notes"],
+  ["Search Emoji & Symbols", "face.smiling.inverse", "#ffcc00", "Messages"],
+  ["Search Snippets", "text.cursor", "#ff9f0a", "TextEdit"],
+  ["Search Quicklinks", "link", "#5e5ce6", "Safari"],
+  ["Script Commands", "terminal", "#3a3a3c", "Terminal"],
+  ["System", "gearshape", "#8e8e93", "Settings"],
+];
+const lighten = (hex) => `color-mix(in srgb, ${hex} 70%, white)`;
+const V = [
+  ["1 — Gray symbol (today)", "The SF Symbol in secondary gray. Quietest; groups don't stand out from each other.",
+    ([, s]) => `<span class="ico" style="color:var(--fg2)">${sf(s, 22)}</span>`],
+  ["2 — Colored tile", "White symbol on a tile in the System Settings palette, one color per group. Matches the accent window tiles exactly.",
+    ([, s, c]) => `<span class="tile" style="background:${c}">${sf(s)}</span>`],
+  ["3 — Colored tile, soft gradient", "Same tiles with the light top-to-bottom gradient and edge highlight of macOS 26 app and Settings icons.",
+    ([, s, c]) => `<span class="tile grad" style="background:linear-gradient(${lighten(c)}, ${c})">${sf(s)}</span>`],
+  ["4 — Tinted symbol on a quiet tile", "The symbol in the group's color on the subtle system fill, Tahoe's tinted look. Calmer than full color.",
+    ([, s, c]) => `<span class="tile" style="background:var(--fill2);color:${c}">${sf(s)}</span>`],
+  ["5 — Real app icons", "The Apple app closest to each group (Notes, Messages, TextEdit, Safari, Terminal, System Settings). Most familiar, but can read as “opens that app”.",
+    ([, , , app]) => `<img class="app" src="${A[app] || ""}" alt="">`],
+];
+const winRow = `<div class="row"><span class="tile" style="background:var(--accent)"><span class="screen"><i style="left:0;top:0;width:50%;height:100%"></i></span></span><span class="txt"><span class="t">Left Half</span><span class="s">Window</span></span><span class="chip">⌃⌥←</span></div>`;
+const rows = (f) => G.map((g, i) => `<div class="row${i === 0 ? " sel" : ""}">${f(g)}<span class="txt"><span class="t">${g[0]}</span><span class="s">Command</span></span><span class="chip">⌘${i + 1}</span></div>`).join("") + winRow;
+document.getElementById("list").innerHTML = V.map(([t, d, f]) =>
+  `<section class="variant"><h3>${t}<small>${d}</small></h3><div class="light"><div class="desk"><div class="panel">${rows(f)}</div></div></div><div class="dark"><div class="desk"><div class="panel">${rows(f)}</div></div></div></section>`).join("");
+</script>
+</body>
+</html>

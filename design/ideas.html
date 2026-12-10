@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — 20 feature ideas</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="ideas.css">
+</head>
+<body data-theme="dark">
+<div class="top">
+  <h1>20 feature ideas</h1>
+  <p>Beyond AI: things a launcher with a Hyper key, Accessibility and a fast engine can do. Green “try it” = interactive.</p>
+  <div class="toggle"><button type="button" data-set="dark" aria-pressed="true">Dark</button><button type="button" data-set="light" aria-pressed="false">Light</button></div>
+</div>
+<nav class="index" id="index"></nav>
+<main id="ideas"></main>
+
+<script>
+// Each idea: id, title, pitch, how (steps), fit (why it suits Blazer), try (interactive?), html (the mockup).
+const T = (bg, glyph) => `<span class="tile" style="background:${bg}">${glyph}</span>`;
+const G = {
+  blue: "linear-gradient(#6fb1ff,#2f6be8)", purple: "linear-gradient(#c48bff,#5a3fd6)", green: "linear-gradient(#7ee08a,#1fa65b)",
+  orange: "linear-gradient(#ffc36b,#ff7a2f)", red: "linear-gradient(#ff8a80,#e5342a)", teal: "linear-gradient(#5ee7d7,#1d9bb0)",
+  gray: "linear-gradient(#a1a1aa,#52525b)", pink: "linear-gradient(#ff9ac1,#e0457b)", indigo: "linear-gradient(#8f9bff,#3b3fbf)", yellow: "linear-gradient(#ffe066,#f0a500)",
+};
+const row = (icon, title, sub, acc = "", sel = false) =>
+  `<div class="row ${sel ? "sel" : ""}">${icon}<span class="tx"><span class="t">${title}</span>${sub ? `<span class="s">${sub}</span>` : ""}</span><span class="acc">${acc}</span></div>`;
+const bar = (text, lead = "⌕", extra = "") => `<div class="bar"><span class="lead">${lead}</span><span>${text}<span class="caret"></span></span>${extra}</div><div class="sep"></div>`;
+const foot = (left, right) => `<div class="foot">${left}<span class="sp"></span>${right}</div>`;
+const k = s => `<kbd>${s}</kbd>`;
+
+const IDEAS = [
+{ id: "hyper", title: "Hyper cheat sheet", try: true,
+  pitch: "Hold Hyper for half a second and your keyboard appears with every binding on it: apps on their letters, window actions on the arrows. Forgot what Hyper+V does? Just hold.",
+  how: ["Hold Caps Lock (Hyper) ½ s", "Keys light up with app icons and actions", "Press one, or let go to dismiss"],
+  fit: "Blazer already owns the Hyper key and every hotkey; this is a view of data it has.",
+  html: () => {
+    const map = { A: ["Arc", G.blue], S: ["Slack", G.purple], P: ["1Password", G.indigo], I: ["Ghostty", G.gray], V: ["Zed", G.teal], B: ["Itsypad", G.yellow], T: ["Telegram", G.blue], L: ["Clipboard History", G.orange], E: ["Explain in Russian", G.purple], R: ["TL;DR in Russian", G.purple], C: ["AI Chat", G.purple] };
+    const key = (c, cls = "") => { const m = map[c]; return `<div class="k ${m ? "on" : ""} ${cls}">${m ? `<span class="app" style="background:${m[1]}">${c}</span><span class="tip">✦${c} · ${m[0]}</span>` : c}</div>`; };
+    const r = s => `<div class="kr">${[...s].map(c => key(c)).join("")}</div>`;
+    return `<div class="desk"><div class="glassbox kb" style="border-radius:22px">${r("QWERTYUIOP")}${r("ASDFGHJKL")}${r("ZXCVBNM")}
+      <div class="kr"><div class="k w">⇧</div><div class="k sp on"><span class="app" style="background:${G.purple}">Quick AI</span><span class="tip">✦Space · Quick AI</span></div><div class="k on">←<span class="tip">✦← · Left Half</span></div><div class="k on">→<span class="tip">✦→ · Right Half</span></div><div class="k on w">↩<span class="tip">✦↩ · Maximize</span></div></div>
+      <div class="hold">Holding Hyper · hover a key</div></div></div>`;
+  } },
+{ id: "switcher", title: "Window switcher", try: true,
+  pitch: "Hyper+Tab shows every window of every app as a thumbnail, not just apps like ⌘Tab. Type to filter by title (“pr review”), arrows to move, ↩ to bring it forward.",
+  how: [`${k("✦Tab")} opens it, ${k("Tab")} moves on`, "Type: filters by window title", `${k("↩")} focus · ${k("⌘W")} close · ${k("⌘M")} minimize`],
+  fit: "Uses the window list Blazer already reads for window arranging.",
+  html: () => {
+    const w = [["Arc", G.blue, "PR #142 · Review"], ["Zed", G.teal, "LauncherController.swift"], ["Ghostty", G.gray, "zsh — cargo test"], ["Slack", G.purple, "#design"], ["Arc", G.blue, "Linear — Sprint"], ["Telegram", G.blue, "Mom"], ["Finder", G.indigo, "Downloads"], ["Zed", G.teal, "engine.rs"]];
+    return `<div class="desk"><div class="stage z"><div class="panel">${bar('<span class="ph">Search windows</span>', "▦")}
+      <div class="wins" id="wins">${w.map(([a, c, t], i) => `<div class="win ${i === 0 ? "sel" : ""}"><div class="shot" style="background:${c}"><i style="top:12px;width:60%"></i><i style="top:24px"></i><i style="top:34px;width:70%"></i><span class="badge" style="background:${c}">${a[0]}</span></div>${t}</div>`).join("")}</div>
+      ${foot(`${k("↩")} Focus ${k("⌘W")} Close`, `${k("esc")} Close`)}</div></div></div>`;
+  },
+  init: el => { const wins = [...el.querySelectorAll(".win")]; wins.forEach(w => w.addEventListener("mouseenter", () => { wins.forEach(x => x.classList.remove("sel")); w.classList.add("sel"); })); } },
+{ id: "workspaces", title: "Workspaces", pitch: "One command sets up a whole context: “Coding” opens Ghostty and Zed side by side, Arc on the second display, mutes Slack and turns on Focus. “Wrap up” closes it all.",
+  how: ["Type “coding” or press its hotkey", "Apps open or come forward, windows snap into place", "Optional: Focus mode, Slack status, music"],
+  fit: "Combines app launching + window arranging Blazer already has, saved as a recipe in the config.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="height:420px">${bar("cod", "⌕")}
+    <div class="split"><div class="l">${row(T(G.indigo, "▣"), "Coding", "Workspace", '<span class="key">✦1</span>', true)}${row(T(G.pink, "▣"), "Design Review", "Workspace", '<span class="key">✦2</span>')}${row(T(G.green, "▣"), "Wrap Up", "Workspace")}</div>
+    <div class="r"><div class="layout"><div style="background:${G.gray};grid-row:span 2">Ghostty</div><div style="background:${G.teal}">Zed</div><div style="background:${G.blue}">Arc · display 2</div></div>
+    <div class="info"><div>Focus<b>Do Not Disturb</b></div><div>Slack<b>Paused · “Deep work”</b></div><div>Music<b>Lo-fi playlist</b></div></div></div></div>
+    ${foot(`${k("↩")} Start Workspace`, `${k("esc")} Close`)}</div></div></div>` },
+{ id: "menus", title: "Menu bar search", pitch: "Search the menus of the app you're in. “pdf” in Pages finds File ▸ Export To ▸ PDF… and runs it. Every app gets a command palette, with each item's shortcut shown so you learn it.",
+  how: ["Open Blazer over any app", "Type: “export”, “zoom”, “pdf”", "↩ runs the menu item"],
+  fit: "Accessibility (already granted for paste) exposes every app's menu tree.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel">${bar("pdf", "⌕", '<span class="pill">in Pages</span>')}<div class="rows">
+    <div class="section">Pages menus</div>${row(T(G.orange, "⎙"), "Export To ▸ PDF…", "File", '<span class="key">⌥⌘P</span>', true)}${row(T(G.orange, "⎙"), "Print… (Save as PDF)", "File", '<span class="key">⌘P</span>')}${row(T(G.orange, "⎙"), "Reduce File Size…", "File")}</div></div></div></div>` },
+{ id: "tabs", title: "Browser tabs", try: true, pitch: "Search every open tab in Arc, Safari and Chrome by title or URL and jump straight to it. 140 tabs open? Type three letters.",
+  how: ["Type part of a title or domain", "↩ focuses the window and tab", "⌘W closes the tab without switching"],
+  fit: "Browsers expose tabs through AppleScript; a provider indexes them like apps.",
+  html: () => {
+    const tabs = [["Linear — Sprint 42", "linear.app", G.indigo], ["PR #142: Faster ranking", "github.com", G.gray], ["NSTableView | Apple Developer", "developer.apple.com", G.blue], ["Figma — Blazer Launcher", "figma.com", G.pink], ["Google Calendar", "calendar.google.com", G.green], ["YouTube — WWDC25 Liquid Glass", "youtube.com", G.red], ["Rust std::sync::Arc", "doc.rust-lang.org", G.orange]];
+    return `<div class="desk"><div class="stage z"><div class="panel"><div class="bar"><span class="lead">⌕</span><input id="tabq" placeholder="Search tabs" value="git" autocomplete="off"></div><div class="sep"></div>
+      <div class="rows" id="tabrows" data-tabs='${JSON.stringify(tabs)}'></div>${foot(`${k("↩")} Go to Tab ${k("⌘W")} Close Tab`, "Arc · Safari")}</div></div></div>`;
+  },
+  init: el => {
+    const box = el.querySelector("#tabrows"), input = el.querySelector("#tabq"), tabs = JSON.parse(box.dataset.tabs);
+    const render = () => { const q = input.value.toLowerCase(); const hit = tabs.filter(([t, u]) => (t + u).toLowerCase().includes(q));
+      box.innerHTML = hit.map(([t, u, c], i) => row(T(c, t[0]), t, u, i < 9 ? `<span class="key">⌘${i + 1}</span>` : "", i === 0)).join("") || '<div class="row"><span class="tx"><span class="s">No tabs</span></span></div>'; };
+    input.addEventListener("input", render); render();
+  } },
+{ id: "smart", title: "Smart selection", pitch: "Open Blazer with text selected and it knows what it is: a tracking number offers “Track Package”, an address “Open in Maps”, a date “Add to Calendar”, a hex color its swatch, a phone number “Call”.",
+  how: ["Select anything, open Blazer", "Detected type shows as a chip", "Fitting actions are the top rows"],
+  fit: "Same selection reading as AI Commands, plus the system's data detectors. No AI.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel">${bar('<span class="ph">Actions for the selection</span>', "⌕", '<span class="pill">📦 1Z 999 AA1 0123 4567 84</span>')}<div class="rows">
+    ${row(T(G.orange, "📦"), "Track Package", "UPS · out for delivery today", '<span class="key">⌘1</span>', true)}${row(T(G.blue, "⎘"), "Copy Without Spaces", "1Z999AA10123456784", '<span class="key">⌘2</span>')}${row(T(G.green, "✉"), "Find in Mail", "2 messages", '<span class="key">⌘3</span>')}</div></div></div>
+    <div class="stage z"><span class="state">Other selections</span><div class="panel"><div class="rows">
+    ${row(T(G.red, "⌖"), "Open in Maps", "“Rustaveli Ave 12, Tbilisi”")}${row(T(G.green, "▦"), "Add to Calendar", "“next Friday 3pm” → Fri 19 Dec, 15:00")}${row(`<span class="tile" style="background:#3b82f6"></span>`, "#3B82F6", "rgb(59 130 246) · oklch(62% .19 260)")}${row(T(G.teal, "✆"), "Call +995 555 12 34 56", "FaceTime Audio")}</div></div></div></div>` },
+{ id: "transforms", title: "Text transforms", try: true, pitch: "Every conversion a developer needs, live as you type: camelCase, snake_case, Title Case, Base64, URL-encode, JSON pretty, sort lines, count words. Pick one and ↩ pastes it back.",
+  how: ["Select text (or type it)", "All transforms preview at once", "↩ copies · ⌥↩ replaces the selection"],
+  fit: "Pure local functions in the Rust engine; instant, no network.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel"><div class="bar"><span class="lead">⇄</span><input id="tin" value="user profile settings page" autocomplete="off"></div><div class="sep"></div><div class="tgrid" id="tgrid"></div>${foot(`${k("↩")} Copy ${k("⌥↩")} Replace`, `${k("esc")} Close`)}</div></div></div>`,
+  init: el => {
+    const input = el.querySelector("#tin"), grid = el.querySelector("#tgrid");
+    const words = s => s.trim().split(/[\s_\-]+|(?=[A-Z])/).filter(Boolean).map(w => w.toLowerCase());
+    const F = [["camelCase", s => words(s).map((w, i) => i ? w[0].toUpperCase() + w.slice(1) : w).join("")], ["snake_case", s => words(s).join("_")], ["kebab-case", s => words(s).join("-")], ["CONSTANT_CASE", s => words(s).join("_").toUpperCase()],
+      ["Title Case", s => words(s).map(w => w[0].toUpperCase() + w.slice(1)).join(" ")], ["Base64", s => btoa(unescape(encodeURIComponent(s)))], ["URL-encoded", s => encodeURIComponent(s)], ["Words · chars", s => `${words(s).length} words · ${s.length} chars`]];
+    let sel = 0;
+    const render = () => { grid.innerHTML = F.map(([n, f], i) => `<div class="tcell ${i === sel ? "sel" : ""}" data-i="${i}"><small>${n}</small><code>${f(input.value) || "—"}</code></div>`).join(""); grid.querySelectorAll(".tcell").forEach(c => c.onclick = () => { sel = +c.dataset.i; render(); }); };
+    input.addEventListener("input", render); render();
+  } },
+{ id: "color", title: "Color picker", try: true, pitch: "Hyper+K: pick a color from anywhere on screen. Blazer shows it with HEX, RGB, HSL and OKLCH, keeps a history, and ↩ copies the format you use most.",
+  how: [`${k("✦K")} starts the eyedropper`, "Click any pixel", "↩ copies; type “#ff0” to see any color"],
+  fit: "NSColorSampler is one call; the history is a small provider.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="height:400px">${bar('<span class="ph">Colors</span>', "◉")}<div class="split"><div class="l" id="crows"></div><div class="r"><div class="swatch" id="sw"></div><div class="info" id="cinfo"></div><div class="palette" id="pal"></div></div></div>${foot(`${k("↩")} Copy HEX ${k("⌘↩")} Copy OKLCH`, `${k("✦K")} Pick Again`)}</div></div></div>`,
+  init: el => {
+    const cs = ["#3B82F6", "#F97316", "#10B981", "#E11D48", "#8B5CF6", "#FACC15"]; let cur = 0;
+    const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+    const hsl = ([r, g, b]) => { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2; let h = 0, s = 0; if (mx !== mn) { const d = mx - mn; s = l > .5 ? d / (2 - mx - mn) : d / (mx + mn); h = mx === r ? (g - b) / d + (g < b ? 6 : 0) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; } return `hsl(${Math.round(h)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)`; };
+    const render = () => { const c = cs[cur], v = rgb(c);
+      el.querySelector("#crows").innerHTML = cs.map((x, i) => row(`<span class="tile" style="background:${x}"></span>`, x, i === 0 ? "Just now · Figma" : `${i * 7} min ago`, "", i === cur)).join("");
+      el.querySelector("#sw").style.background = c;
+      el.querySelector("#cinfo").innerHTML = `<div>HEX<b>${c}</b></div><div>RGB<b>rgb(${v.join(" ")})</b></div><div>HSL<b>${hsl(v)}</b></div><div>Swift<b>Color(red: ${(v[0] / 255).toFixed(2)}, green: ${(v[1] / 255).toFixed(2)}, blue: ${(v[2] / 255).toFixed(2)})</b></div>`;
+      el.querySelector("#pal").innerHTML = [1, .8, .6, .4, .2].map(a => `<span style="background:${c};opacity:${a}"></span>`).join("");
+      el.querySelectorAll("#crows .row").forEach((r, i) => r.onclick = () => { cur = i; render(); }); };
+    render();
+  } },
+{ id: "stack", title: "Paste stack", try: true, pitch: "Collect several things, paste them one by one. Turn on Paste Stack, copy name, email, address from a CRM, then ⌘V three times into a form: each paste takes the next item.",
+  how: ["Hyper+⇧V starts a stack", "Copy as usual: items queue up", "Each ⌘V pastes the next one"],
+  fit: "Clipboard history already captures copies; the stack is an order over them.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="width:480px">${bar('<span class="ph">Paste Stack</span>', "≣")}<div class="stack" id="stk">
+    ${["Giorgi Kobulashvili", "giorgi@example.com", "Rustaveli Ave 12, Tbilisi"].map((t, i) => `<div class="card"><span class="n">${i + 1}</span>${t}</div>`).join("")}</div>${foot(`${k("⌘V")} Paste Next`, '<button class="btn" id="pv" style="padding:4px 10px;font-size:12px">Simulate ⌘V</button>')}</div></div>
+    <div class="stage"><span class="state">Web form</span><div class="editor" id="form"><div><span class="ln">Name</span><span></span></div><div><span class="ln">Email</span><span></span></div><div><span class="ln">Address</span><span></span></div></div></div></div>`,
+  init: el => { let i = 0; el.querySelector("#pv").onclick = () => { const cards = el.querySelectorAll(".card"), fields = el.querySelectorAll("#form span:nth-child(2)");
+      if (i >= cards.length) { i = 0; cards.forEach(c => c.classList.remove("gone")); fields.forEach(f => f.textContent = ""); return; }
+      fields[i].textContent = cards[i].textContent.slice(1); cards[i].classList.add("gone"); i++; }; } },
+{ id: "expander", title: "Text expander", pitch: "Snippets that work everywhere, not only in Blazer: type “;addr” in any app and it becomes your address; “;date” today's date; “;sig” your signature. A small glass hint shows what's about to expand.",
+  how: ["Type a snippet's keyword anywhere", "It expands as you type the last letter", "⌘Z undoes the expansion"],
+  fit: "Blazer already has snippets and placeholders; this adds a keystroke watcher (Accessibility).",
+  html: () => `<div class="desk"><div class="mail" style="position:relative"><div class="h">To: anna@studio.ge · Subject: Invoice</div><div class="b">Hi Anna,<br>Please send the invoice to <mark>;addr</mark><span class="caret" style="height:18px;vertical-align:-3px"></span><br><br>Thanks,</div>
+    <div class="glassbox expop" style="left:250px;top:110px"><b style="font-size:12px">;addr → Address</b><div style="color:var(--fg2);margin-top:3px">Rustaveli Ave 12, apt 4, Tbilisi 0108, Georgia</div><div style="margin-top:5px;color:var(--fg3)">Type the last letter to expand · ⌘Z undoes</div></div></div></div>` },
+{ id: "timer", title: "Timers & Pomodoro", try: true, pitch: "“25m focus” starts a timer that lives in the menu bar. “pomodoro” runs 25/5 cycles. When it ends: a gentle sound and a glass HUD, never a modal.",
+  how: ["Type “25m focus”, “timer 10 tea”, “pomodoro”", "Countdown in the menu bar", "Hyper+Space → “stop” or “+5”"],
+  fit: "The calculator already parses “25m”, “3 weeks”; a timer is a tiny stateful provider.",
+  html: () => `<div class="desk" style="padding-top:60px"><div class="menubar"><span>Wi-Fi</span><span class="tm" id="tm">◔ 15:30 Focus</span><span>Tue 9 Dec 16:20</span></div>
+    <div class="stage z"><div class="panel" style="width:600px">${bar("25m focus", "⏲")}<div class="rows">${row(T(G.orange, "⏲"), "Start 25-minute timer", "“Focus” · ends at 16:45", '<span class="key">↩</span>', true)}${row(T(G.red, "🍅"), "Start Pomodoro", "25 min work · 5 min break × 4")}</div></div></div>
+    <div class="stage"><span class="state">Running</span><div class="glassbox" style="border-radius:24px;padding:18px;display:grid;justify-items:center;gap:8px"><div class="ring" id="ring"><div id="rt">15:30</div></div><div style="font-size:13px;color:var(--fg2)">Focus · 2 of 4</div></div></div></div>`,
+  init: el => { let s = 15 * 60 + 30; setInterval(() => { s = s > 0 ? s - 1 : 25 * 60; const t = `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; el.querySelector("#rt").textContent = t; el.querySelector("#tm").textContent = `◔ ${t} Focus`; el.querySelector("#ring").style.setProperty("--p", s / 1500); }, 1000); } },
+{ id: "remind", title: "Remind me", pitch: "“remind me in 20m to call mom”, “tomorrow 9am pay rent”. Natural language, no app to open. The reminder arrives as a notification with Snooze and Done.",
+  how: ["Type “remind me …” with any time phrase", "↩ schedules it (optionally in Reminders.app)", "Notification: Done · Snooze 10m"],
+  fit: "Dates already parse in the calculator (“now + 3 weeks”); scheduling is a local notification.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="width:640px">${bar("remind me in 20m to call mom", "⏰")}<div class="rows">${row(T(G.yellow, "⏰"), "Call mom", "Today at 16:40 · in 20 minutes", '<span class="key">↩</span>', true)}${row(T(G.blue, "☑"), "Add to Reminders.app instead", "List: Personal")}</div></div></div>
+    <div class="stage"><span class="state">20 minutes later</span><div class="glassbox notif"><span class="tile" style="background:${G.yellow}">⏰</span><div><b>Call mom</b><span style="color:var(--fg2)">Reminder from Blazer · now</span><div style="display:flex;gap:6px;margin-top:8px"><span class="pill">Done</span><span class="pill">Snooze 10 min</span></div></div></div></div></div>` },
+{ id: "meeting", title: "Next meeting", pitch: "The launcher knows your calendar. Empty query shows the next meeting with a Join button (Zoom/Meet/Teams link detected). 2 minutes before, Hyper+J joins with no clicking around.",
+  how: ["Open Blazer: next event on top", `${k("✦J")} joins the next call`, "“cal” lists today's agenda"],
+  fit: "EventKit gives events; meeting links are found in location/notes.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="width:640px">${bar('<span class="ph">Search</span>', "⌕")}<div class="meet"><span class="when">In 4 minutes · 16:30–17:00</span><h3>Blazer design review</h3>
+    <div style="display:flex;align-items:center;gap:14px"><div class="avatars"><span style="background:#e0457b">A</span><span style="background:#2f6be8">N</span><span style="background:#1fa65b">L</span><span style="background:#52525b">+3</span></div><span style="color:var(--fg2);font-size:13px">Google Meet · meet.google.com/abc-defg-hij</span></div>
+    <div><button class="btn">▶ Join  ✦J</button></div></div><div class="sep"></div><div class="rows"><div class="section">Later today</div>${row(T(G.green, "▦"), "1:1 with Nino", "18:00 · Zoom")}${row(T(G.green, "▦"), "Gym", "19:30")}</div></div></div></div>` },
+{ id: "clock", title: "World clock planner", try: true, pitch: "“time in tokyo” is already there; this plans across zones. Drag the slider and every city moves together, with working hours shaded. “3pm london” lands right on the slider.",
+  how: ["Type “zones” or a time + city", "Drag to find a time that works everywhere", "↩ copies “16:00 Tbilisi / 13:00 London / 21:00 Tokyo”"],
+  fit: "The calculator's time zones and date parsing, shown as a view.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel">${bar("zones", "🌍")}<div class="zones" id="zones"></div>
+    <div class="zones" style="padding-top:0"><div class="slider"><span>Drag</span><input type="range" min="0" max="47" value="32" id="zs"><span id="zl"></span></div></div>${foot(`${k("↩")} Copy Times`, `${k("←")}${k("→")} Move`)}</div></div></div>`,
+  init: el => {
+    const Z = [["Tbilisi", 4], ["London", 0], ["New York", -5], ["Tokyo", 9], ["San Francisco", -8]]; const s = el.querySelector("#zs");
+    const render = () => { const v = +s.value / 2, base = v - 4; el.querySelector("#zl").textContent = "";
+      el.querySelector("#zones").innerHTML = Z.map(([n, o]) => { const h = ((base + o) % 24 + 24) % 24, work = h >= 9 && h < 18;
+        const hours = Array.from({ length: 24 }, (_, i) => { const hh = ((i + o) % 24 + 24) % 24; return `<i style="background:${hh >= 9 && hh < 18 ? "color-mix(in srgb,var(--green) 35%,transparent)" : hh >= 7 && hh < 22 ? "var(--fill2)" : "var(--fill)"};${Math.floor(base + 24) % 24 === i ? "outline:2px solid var(--accent);outline-offset:-2px" : ""}"></i>`; }).join("");
+        return `<div class="zone"><span>${n}<small>UTC${o >= 0 ? "+" : ""}${o}</small></span><div class="hours">${hours}</div><span class="time" style="color:${work ? "var(--green)" : "var(--fg)"}">${String(Math.floor(h)).padStart(2, "0")}:${h % 1 ? "30" : "00"}</span></div>`; }).join(""); };
+    s.addEventListener("input", render); render();
+  } },
+{ id: "files", title: "Files with Quick Look", pitch: "Fast file search with a real preview: PDFs, images, code. “invoice december” finds the PDF and shows its first page; ⌘Y opens full Quick Look, drag the row to attach it anywhere.",
+  how: ["Type part of a name or contents", "Preview beside the list", "↩ open · ⌘↩ reveal · drag to attach"],
+  fit: "Spotlight's index (mdfind) + the list-with-preview layout Blazer already has.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="height:420px">${bar("invoice dec", "⌕")}<div class="split"><div class="l">
+    ${row(T(G.red, "PDF"), "Invoice-2026-12.pdf", "~/Documents/Studio", "", true)}${row(T(G.green, "XLS"), "Invoices 2026.xlsx", "~/Documents")}${row(T(G.blue, "DOC"), "invoice-template.pages", "~/Templates")}</div>
+    <div class="r"><div class="ql"><h6>INVOICE #2026-12</h6>Studio Blazer LLC · Tbilisi<br><br>Bill to: Anna Studio<br>Date: 1 Dec 2026<br><br>Design system work ........ $3,200<br>Launcher prototype ........ $1,800<br><br><b>Total: $5,000</b></div><div class="info"><div>Size<b>184 KB</b></div><div>Modified<b>Today, 11:20</b></div></div></div></div>${foot(`${k("↩")} Open ${k("⌘Y")} Quick Look ${k("⌘↩")} Reveal`, "Drag to attach")}</div></div></div>` },
+{ id: "projects", title: "Recent projects", pitch: "Your git repos as first-class results: branch, uncommitted changes, last commit. ↩ opens in your editor, ⌘↩ in the terminal, ⌘P opens the PR. Jumping between projects becomes a two-letter search.",
+  how: ["Type a repo name", "See branch / dirty state at a glance", "↩ Zed · ⌘↩ Ghostty · ⌘P Open PR"],
+  fit: "Scans configured folders like apps; git status is cheap to read.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel">${bar("bl", "⌕")}<div class="rows">
+    ${row(T(G.orange, "⎇"), "blazer", "checkpoint/initial-scaffold · 12 changed · “Preview from the engine…” 2h ago", '<span class="pill"><span class="dot" style="background:var(--orange)"></span>dirty</span><span class="key">⌘1</span>', true)}
+    ${row(T(G.green, "⎇"), "blazer-site", "main · clean · “Pricing page” yesterday", '<span class="pill"><span class="dot" style="background:var(--green)"></span>clean</span><span class="key">⌘2</span>')}
+    ${row(T(G.indigo, "⎇"), "marklo-web", "feat/onboarding · ↑2 to push", '<span class="pill">↑2</span><span class="key">⌘3</span>')}</div>${foot(`${k("↩")} Open in Zed ${k("⌘↩")} Terminal ${k("⌘P")} Pull Request`, "")}</div></div></div>` },
+{ id: "audio", title: "Audio devices", try: true, pitch: "Switch output and input in one step: “airpods” connects and routes audio to them. Volume right there. No more digging through Control Center when a call starts.",
+  how: ["Type “airpods”, “speakers”, “mic”", "↩ switches (connects Bluetooth if needed)", "←/→ adjusts volume"],
+  fit: "CoreAudio device list + IOBluetooth connect; a small provider.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="width:560px">${bar('<span class="ph">Sound output</span>', "🔊")}<div class="rows" id="devs">
+    ${[["🎧", "Giorgi's AirPods Pro", "Bluetooth · 82%", G.gray], ["🔈", "MacBook Pro Speakers", "Built-in", G.indigo], ["🖥", "Studio Display", "USB-C", G.blue]].map(([i, n, s, c], j) => `<div class="dev ${j === 1 ? "on" : ""}">${T(c, i)}<span class="tx" style="display:grid"><span style="font-size:16px">${n}</span><span style="font-size:12px;color:var(--fg2)">${s}</span></span><span class="check">✓</span></div>`).join("")}</div>
+    <div class="vol">🔈<input type="range" value="60">🔊</div></div></div></div>`,
+  init: el => { const d = [...el.querySelectorAll(".dev")]; d.forEach(x => x.onclick = () => { d.forEach(y => y.classList.remove("on")); x.classList.add("on"); }); } },
+{ id: "toggles", title: "System toggles", try: true, pitch: "The switches you flip every day, as results: Dark Mode, Keep Awake (with a timer), Do Not Disturb, Hide Desktop Icons, Night Shift, Mute Mic. Each also gets a Hyper key.",
+  how: ["Type “dark”, “awake”, “dnd”", "↩ toggles; state shown live", "“awake 2h” keeps the Mac awake for 2 hours"],
+  fit: "Each is one system call or `defaults` write; no AI needed for “make it dark”.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel" style="width:620px">${bar('<span class="ph">Toggles</span>', "◐")}<div class="tog" id="tog">
+    ${[["◐", "Dark Mode", "✦D", true], ["☕", "Keep Awake", "2h left", true], ["☾", "Do Not Disturb", "Off", false], ["▣", "Hide Desktop Icons", "Off", false], ["☼", "Night Shift", "Until 7:00", false], ["🎙", "Mute Microphone", "Off", false]].map(([i, n, s, on]) => `<div class="tg ${on ? "on" : ""}"><span class="ic">${i}</span><b>${n}</b><small>${s}</small></div>`).join("")}</div></div></div></div>`,
+  init: el => el.querySelectorAll(".tg").forEach(t => t.onclick = () => t.classList.toggle("on")) },
+{ id: "procs", title: "Process monitor", pitch: "Like Kill Port, but for everything: what's eating CPU, memory or battery right now, sorted live. ⌘⌫ quits, ⌥⌘⌫ force-quits. “node” finds every node process at once.",
+  how: ["Type “top”, or an app/process name", "Live CPU and memory bars", "⌘⌫ Quit · ⌥⌘⌫ Force Quit"],
+  fit: "Blazer already lists processes for Kill Port; add sampling and sorting.",
+  html: () => `<div class="desk"><div class="stage z"><div class="panel">${bar("top", "⌕")}<div class="rows">
+    ${[["Arc Helper (Renderer)", "PID 4120 · 2.1 GB", 78, G.blue], ["node — next dev", "PID 8801 · port 3000 · 640 MB", 54, G.green], ["cargo test", "PID 9132 · 410 MB", 31, G.orange], ["Slack Helper", "PID 2210 · 380 MB", 9, G.purple]].map(([n, s, c, g], i) =>
+      row(T(g, n[0]), n, s, `<span style="font-variant-numeric:tabular-nums">${c}%</span><span class="bar2"><i style="width:${c}%;background:${c > 60 ? "var(--red)" : c > 30 ? "var(--orange)" : "var(--green)"}"></i></span>`, i === 0)).join("")}</div>${foot(`${k("⌘⌫")} Quit ${k("⌥⌘⌫")} Force Quit`, "Sorted by CPU · live")}</div></div></div>` },
+{ id: "scratch", title: "Floating scratchpad", try: true, pitch: "Hyper+N drops a glass note on top of everything: a phone number while on a call, a checklist while deploying. It remembers its text, floats over fullscreen apps, and hides with the same key.",
+  how: [`${k("✦N")} shows / hides it`, "Markdown checkboxes, auto-saved", "⌘↩ sends the note to Notes.app"],
+  fit: "One floating panel with the launcher's glass; text saved in Blazer's data folder.",
+  html: () => `<div class="desk" style="justify-content:flex-end;padding-right:60px"><div class="glassbox pad"><div class="ttl"><span>Scratchpad</span><span>✦N to hide</span></div><textarea spellcheck="false">Deploy checklist
+☑ bump version to 0.4
+☑ cargo test
+☐ notarize build
+☐ post in #releases
+
+Anna: +995 555 12 34 56</textarea></div></div>` },
+];
+
+const index = document.getElementById("index"), main = document.getElementById("ideas");
+index.innerHTML = IDEAS.map((idea, i) => `<a href="#${idea.id}"><b>${i + 1}</b>${idea.title}${idea.try ? ' <span style="color:var(--green);font-size:10px">●</span>' : ""}</a>`).join("");
+main.innerHTML = IDEAS.map((idea, i) => `<section class="idea" id="${idea.id}"><div class="about"><span class="num">${i + 1}</span><h2>${idea.title}</h2><p class="pitch">${idea.pitch}</p>
+  <h4>How it works</h4><ol>${idea.how.map(s => `<li>${s}</li>`).join("")}</ol><h4>Why it fits Blazer</h4><p class="fit">${idea.fit}</p>${idea.try ? '<span class="try">try it →</span>' : ""}</div>${idea.html()}</section>`).join("");
+IDEAS.forEach(idea => idea.init?.(document.getElementById(idea.id)));
+for (const button of document.querySelectorAll(".toggle button")) button.addEventListener("click", () => {
+  document.body.dataset.theme = button.dataset.set;
+  for (const other of document.querySelectorAll(".toggle button")) other.setAttribute("aria-pressed", String(other === button));
+});
+</script>
+</body>
+</html>

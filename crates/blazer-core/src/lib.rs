@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod clipboard;
+pub mod color;
 pub mod config;
 pub mod engine;
 pub mod frecency;

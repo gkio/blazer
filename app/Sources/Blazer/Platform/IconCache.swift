@@ -48,6 +48,9 @@ final class IconCache {
             Self.bundled(name) ?? NSImage(systemSymbolName: "app.dashed", accessibilityDescription: nil)
         case let .layout(x, y, width, height):
             Self.render(layout: CGRect(x: x, y: y, width: width, height: height))
+        case let .color(red, green, blue, alpha):
+            Self.render(swatch: NSColor(srgbRed: CGFloat(red) / 255, green: CGFloat(green) / 255,
+                                        blue: CGFloat(blue) / 255, alpha: CGFloat(alpha) / 255))
         case .url:
             nil // fetched asynchronously by `remote`
         }
@@ -111,6 +114,35 @@ final class IconCache {
         }
     }
 
+    /// A rounded tile of `color` with a hairline edge, so white and
+    /// transparent colours still read; a translucent colour shows a
+    /// checkerboard through it, as colour pickers do.
+    private static func render(swatch color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 64, height: 64), flipped: false) { rect in
+            let tile = NSBezierPath(roundedRect: rect.insetBy(dx: 6, dy: 6), xRadius: 12, yRadius: 12)
+            if color.alphaComponent < 1 {
+                NSGraphicsContext.saveGraphicsState()
+                tile.addClip()
+                NSColor.white.setFill()
+                rect.fill()
+                NSColor.lightGray.setFill()
+                let cell: CGFloat = 8
+                for row in 0..<Int(rect.height / cell) {
+                    for column in 0..<Int(rect.width / cell) where (row + column).isMultiple(of: 2) {
+                        NSRect(x: CGFloat(column) * cell, y: CGFloat(row) * cell, width: cell, height: cell).fill()
+                    }
+                }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            color.setFill()
+            tile.fill()
+            NSColor.separatorColor.setStroke()
+            tile.lineWidth = 1
+            tile.stroke()
+            return true
+        }
+    }
+
     private static func render(emoji: String) -> NSImage {
         let size = NSSize(width: 64, height: 64)
         return NSImage(size: size, flipped: false) { rect in
@@ -135,6 +167,7 @@ private extension Icon {
         case let .url(url): "url:\(url)"
         case let .bundled(name): "bundled:\(name)"
         case let .layout(x, y, width, height): "layout:\(x),\(y),\(width),\(height)"
+        case let .color(red, green, blue, alpha): "color:\(red),\(green),\(blue),\(alpha)"
         }
     }
 }

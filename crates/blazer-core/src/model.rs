@@ -52,6 +52,13 @@ pub enum Icon {
         width: f64,
         height: f64,
     },
+    /// A swatch of an sRGB colour (a copied colour).
+    Color {
+        red: u8,
+        green: u8,
+        blue: u8,
+        alpha: u8,
+    },
 }
 
 impl Icon {
@@ -284,6 +291,9 @@ pub enum Effect {
         title: String,
         placeholder: String,
         layout: ScopeLayout,
+        /// Running an item doesn't close the launcher while the scope is
+        /// shown, even with `dismiss`; Esc or a click elsewhere does.
+        keep_open: bool,
     },
     /// Ask the user before running `action_id` on `key`; the shell calls
     /// `activate(key, action_id)` only if they agree.
@@ -301,6 +311,8 @@ pub enum Effect {
     },
     /// Re-read the settings file now and apply it.
     ReloadConfig,
+    /// Move every window aside to show the desktop, or bring them back.
+    ShowDesktop,
     /// Quit Blazer.
     Quit,
 }

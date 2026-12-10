@@ -20,6 +20,10 @@ pub trait EngineListener: Send + Sync {
     /// The user's config file changed and was applied: re-read settings and
     /// hotkeys.
     fn config_changed(&self);
+    /// Download `url` (GET) and pass a 200 response's body to
+    /// `Engine::fetched`; drop anything else. The engine never touches the
+    /// network itself.
+    fn fetch(&self, url: String);
 }
 
 /// Adapts the shell's listener to the core's.
@@ -36,6 +40,10 @@ impl blazer_core::Listener for Forward {
 
     fn config_changed(&self) {
         self.0.config_changed();
+    }
+
+    fn fetch(&self, url: String) {
+        self.0.fetch(url);
     }
 }
 
@@ -69,6 +77,12 @@ impl Engine {
 
     pub fn settings(&self) -> Result<Settings, EngineError> {
         self.0.with_config(convert::settings)
+    }
+
+    /// The body of a `EngineListener::fetch` download of `url`. Returns
+    /// whether it was used; a body that isn't what was asked for is ignored.
+    pub fn fetched(&self, url: String, body: Vec<u8>) -> bool {
+        self.0.fetched(&url, &body)
     }
 
     /// Results for `text`, synchronously. Cheap enough for every keystroke.

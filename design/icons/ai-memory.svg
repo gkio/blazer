@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" color-interpolation-filters="sRGB">
+<defs>
+<linearGradient id="base" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#ff86c6"/><stop offset="1" stop-color="#b81f84"/></linearGradient>
+<radialGradient id="glow" cx=".78" cy=".98" r=".75"><stop stop-color="#ffc58a" stop-opacity=".85"/><stop offset="1" stop-color="#ffc58a" stop-opacity="0"/></radialGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2=".15" y2="1"><stop stop-color="#fff" stop-opacity=".46"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
+<linearGradient id="rim" x1=".2" y1="0" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="#fff" stop-opacity=".15"/><stop offset=".8" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e3e0fb"/></linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffefb"/><stop offset="1" stop-color="#e9e6f4"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe98a"/><stop offset="1" stop-color="#ffab1f"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fbfcff"/><stop offset="1" stop-color="#a9b4cc"/></linearGradient>
+<linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#cf3b97"/><stop offset="1" stop-color="#cf3b97" stop-opacity=".82"/></linearGradient>
+<clipPath id="shape"><path d="M285 100h454c118 0 185 67 185 185v454c0 118-67 185-185 185H285c-118 0-185-67-185-185V285c0-118 67-185 185-185Z"/></clipPath>
+<filter id="ground" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="22"/><feOffset dy="16"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="lift" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+ <feGaussianBlur in="SourceAlpha" stdDeviation="17" result="soft"/><feOffset in="soft" dy="20" result="drop"/><feFlood flood-color="#b81f84" flood-opacity=".75"/><feComposite in2="drop" operator="in" result="shadow"/>
+ <feOffset in="SourceAlpha" dy="-11" result="up"/><feGaussianBlur in="up" stdDeviation="9" result="upsoft"/><feComposite in="SourceAlpha" in2="upsoft" operator="out" result="edge"/><feFlood flood-color="#b81f84" flood-opacity=".42"/><feComposite in2="edge" operator="in" result="shade"/>
+ <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="height"/><feSpecularLighting in="height" surfaceScale="6" specularConstant=".7" specularExponent="26" lighting-color="#fff" result="light"><feDistantLight azimuth="240" elevation="52"/></feSpecularLighting><feComposite in="light" in2="SourceAlpha" operator="in" result="shine"/>
+ <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="shine"/></feMerge></filter>
+</defs>
+<path filter="url(#ground)" fill="url(#base)" d="M285 100h454c118 0 185 67 185 185v454c0 118-67 185-185 185H285c-118 0-185-67-185-185V285c0-118 67-185 185-185Z"/>
+<g clip-path="url(#shape)"><rect width="1024" height="1024" fill="url(#glow)"/><path fill="url(#gloss)" d="M60 60H964V250C760 250 560 330 400 400S160 470 60 470Z"/></g>
+<g filter="url(#lift)"><path fill="#ffd3e8" d="M300 250h400a60 60 0 0 1 60 60v430a60 60 0 0 1-60 60H300a56 56 0 0 1-56-56V306a56 56 0 0 1 56-56Z"/></g><g filter="url(#lift)"><rect x="300" y="226" width="470" height="534" rx="58" fill="url(#paper)"/></g><rect x="356" y="226" width="12" height="534" fill="url(#ink)" opacity=".22"/><g filter="url(#lift)"><path fill="url(#gold)" d="M636 206h84v232l-42-40-42 40Z" stroke="url(#gold)" stroke-width="10" stroke-linejoin="round"/></g><path fill="url(#ink)" d="M548 664C470 606 432 566 432 518a62 62 0 0 1 116-32 62 62 0 0 1 116 32c0 48-38 88-116 146Z"/>
+<path d="M285 100h454c118 0 185 67 185 185v454c0 118-67 185-185 185H285c-118 0-185-67-185-185V285c0-118 67-185 185-185Z" fill="none" stroke="url(#rim)" stroke-width="10" transform="translate(5.1 5.1) scale(.99)"/>
+</svg>

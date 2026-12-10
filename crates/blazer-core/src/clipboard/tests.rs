@@ -497,3 +497,27 @@ fn a_stored_image_knows_its_size_after_reopening() {
         Some((32, 16))
     );
 }
+
+/// Deleting a clip queues its data file's deletion; copying the same data
+/// again before the writer runs must keep the file the new clip points to.
+#[test]
+fn copying_again_right_after_a_delete_keeps_the_data_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let mut change = 0;
+    for round in 0..200 {
+        let body = format!("{round}:{}", "x".repeat(10_000)); // stored as a file
+        change += 1;
+        assert!(store.capture(text(change, &body), 2_000));
+        assert!(store.delete(store.index().entries[0].id));
+        change += 1;
+        assert!(store.capture(text(change, &body), 2_000));
+        store.flush();
+        let reps = store.contents(store.index().entries[0].id, false).unwrap();
+        assert!(
+            reps.iter()
+                .any(|r| matches!(&r.data, RepresentationData::File(p) if p.exists())),
+            "round {round}: the clip's file was deleted"
+        );
+    }
+}

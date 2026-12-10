@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" color-interpolation-filters="sRGB">
+<defs>
+<linearGradient id="base" x1=".2" y1="0" x2=".7" y2="1"><stop stop-color="#b77bff"/><stop offset="1" stop-color="#5230d8"/></linearGradient>
+<radialGradient id="glow" cx=".78" cy=".98" r=".75"><stop stop-color="#ff8fe6" stop-opacity=".85"/><stop offset="1" stop-color="#ff8fe6" stop-opacity="0"/></radialGradient>
+<linearGradient id="gloss" x1="0" y1="0" x2=".15" y2="1"><stop stop-color="#fff" stop-opacity=".46"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
+<linearGradient id="rim" x1=".2" y1="0" x2=".6" y2="1"><stop stop-color="#fff" stop-opacity=".9"/><stop offset=".35" stop-color="#fff" stop-opacity=".15"/><stop offset=".8" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".5"/></linearGradient>
+<linearGradient id="white" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e3e0fb"/></linearGradient>
+<linearGradient id="paper" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fffefb"/><stop offset="1" stop-color="#e9e6f4"/></linearGradient>
+<linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe98a"/><stop offset="1" stop-color="#ffab1f"/></linearGradient>
+<linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fbfcff"/><stop offset="1" stop-color="#a9b4cc"/></linearGradient>
+<linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6a45e6"/><stop offset="1" stop-color="#6a45e6" stop-opacity=".82"/></linearGradient>
+<clipPath id="shape"><path d="M285 100h454c118 0 185 67 185 185v454c0 118-67 185-185 185H285c-118 0-185-67-185-185V285c0-118 67-185 185-185Z"/></clipPath>
+<filter id="ground" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse"><feGaussianBlur in="SourceAlpha" stdDeviation="22"/><feOffset dy="16"/><feComponentTransfer><feFuncA type="linear" slope=".3"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<filter id="lift" x="0" y="0" width="1024" height="1024" filterUnits="userSpaceOnUse">
+ <feGaussianBlur in="SourceAlpha" stdDeviation="17" result="soft"/><feOffset in="soft" dy="20" result="drop"/><feFlood flood-color="#5230d8" flood-opacity=".75"/><feComposite in2="drop" operator="in" result="shadow"/>
+ <feOffset in="SourceAlpha" dy="-11" result="up"/><feGaussianBlur in="up" stdDeviation="9" result="upsoft"/><feComposite in="SourceAlpha" in2="upsoft" operator="out" result="edge"/><feFlood flood-color="#5230d8" flood-opacity=".42"/><feComposite in2="edge" operator="in" result="shade"/>
+ <feGaussianBlur in="SourceAlpha" stdDeviation="7" result="height"/><feSpecularLighting in="height" surfaceScale="6" specularConstant=".7" specularExponent="26" lighting-color="#fff" result="light"><feDistantLight azimuth="240" elevation="52"/></feSpecularLighting><feComposite in="light" in2="SourceAlpha" operator="in" result="shine"/>
+ <feMerge><feMergeNode in="shadow"/><feMergeNode in="SourceGraphic"/><feMergeNode in="shade"/><feMergeNode in="shine"/></feMerge></filter>
+</defs>
+<path filter="url(#ground)" fill="url(#base)" d="M285 100h454c118 0 185 67 185 185v454c0 118-67 185-185 185H285c-118 0-185-67-185-185V285c0-118 67-185 185-185Z"/>
+<g clip-path="url(#shape)"><rect width="1024" height="1024" fill="url(#glow)"/><path fill="url(#gloss)" d="M60 60H964V250C760 250 560 330 400 400S160 470 60 470Z"/></g>
+<g filter="url(#lift)"><path fill="url(#paper)" d="M342 262H682A120 120 0 0 1 802 382V546A120 120 0 0 1 682 666H465.6Q396.0 750 309.0 760Q349.6 716 338.0 664A120 120 0 0 1 222 546V382A120 120 0 0 1 342 262Z"/></g><g filter="url(#lift)"><path fill="url(#ink)" d="M488 326C505.94 446.06 505.94 446.06 626 464C505.94 481.94 505.94 481.94 488 602C470.06 481.94 470.06 481.94 350 464C470.06 446.06 470.06 446.06 488 326Z" stroke="url(#ink)" stroke-width="9.66" stroke-linejoin="round"/><path fill="url(#gold)" d="M668 312C675.02 358.98 675.02 358.98 722 366C675.02 373.02 675.02 373.02 668 420C660.98 373.02 660.98 373.02 614 366C660.98 358.98 660.98 358.98 668 312Z" stroke="url(#gold)" stroke-width="3.7800000000000002" stroke-linejoin="round"/></g>
+<path d="M285 100h454c118 0 185 67 185 185v454c0 118-67 185-185 185H285c-118 0-185-67-185-185V285c0-118 67-185 185-185Z" fill="none" stroke="url(#rim)" stroke-width="10" transform="translate(5.1 5.1) scale(.99)"/>
+</svg>

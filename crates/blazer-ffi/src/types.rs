@@ -58,6 +58,13 @@ pub enum Icon {
         width: f64,
         height: f64,
     },
+    /// A swatch of an sRGB colour.
+    Color {
+        red: u8,
+        green: u8,
+        blue: u8,
+        alpha: u8,
+    },
 }
 
 #[derive(Debug, Clone, uniffi::Enum)]
@@ -174,6 +181,8 @@ pub enum Effect {
         title: String,
         placeholder: String,
         layout: ScopeLayout,
+        /// Ignore `Outcome::dismiss` while the scope is shown.
+        keep_open: bool,
     },
     /// Ask before running `action_id` on `key`; on approval the shell calls
     /// `Engine::activate(key, action_id)`. Carries data, not copy: the shell
@@ -192,6 +201,8 @@ pub enum Effect {
     },
     /// Re-read the settings file now and apply it (as when it's saved).
     ReloadConfig,
+    /// Move every window aside to show the desktop, or bring them back.
+    ShowDesktop,
     /// Quit Blazer.
     Quit,
 }

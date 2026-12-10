@@ -135,6 +135,11 @@ impl View<'_> {
         })
     }
 
+    /// Unix seconds of the latest use of `key`.
+    pub fn last_used(&self, key: &str) -> Option<u64> {
+        self.table.get(key).map(|v| v.last)
+    }
+
     pub fn is_empty(&self) -> bool {
         self.table.is_empty()
     }

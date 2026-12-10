@@ -10,7 +10,7 @@
 //! swapped whole when the config file changes; queries in flight keep the
 //! catalog they started with. Usage history outlives catalogs.
 
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering as AtomicOrdering};
@@ -24,10 +24,11 @@ use crate::config::{self, Config, ConfigError};
 use crate::frecency::{self, Frecency};
 use crate::model::{Action, Effect, Outcome, Preview, ToastStyle};
 use crate::provider::{Hit, HitSource, Host, Placement, Provider, ProviderError, Sink, Snapshot};
+use crate::providers::calculator::rates::{self, Rates};
 use crate::providers::windows as windows_provider;
 use crate::providers::{
-    apps, calculator, clipboard, commands, glyphs, ports, quicklinks, scripts,
-    snippets as snippet_provider, system, url,
+    apps, assistant, calculator, clipboard, commands, glyphs, ports, quicklinks, scripts,
+    snippets as snippet_provider, system, url, work_hours,
 };
 use crate::query::{Matcher, Query};
 use crate::refresh::Freshness;
@@ -42,6 +43,7 @@ const REMOVE_HOTKEY: &str = "remove-hotkey";
 const LAUNCHER: &str = "launcher";
 const FRECENCY_FILE: &str = "frecency.json";
 const CLIPBOARD_DIR: &str = "clipboard";
+const EXCHANGE_RATES_DIR: &str = "exchange-rates";
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -64,6 +66,10 @@ pub trait Listener: Send + Sync {
     /// The user's config file changed and was applied: settings, hotkeys and
     /// results may differ.
     fn config_changed(&self) {}
+    /// Download `url` and hand the body to [`Engine::fetched`]; the engine
+    /// itself never touches the network. Ignoring it disables the features
+    /// that need downloads (currency conversion).
+    fn fetch(&self, _url: String) {}
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,12 +124,16 @@ fn build_providers(
     host: &Arc<dyn Host>,
     snippets: &Arc<Snippets>,
     clipboard: &Arc<ClipboardStore>,
+    rates: &Arc<Rates>,
     config_path: &Path,
 ) -> Vec<Box<dyn Provider>> {
     let p = &config.providers;
     let keyword_weight = config.ranking.keyword_weight;
     let mut providers: Vec<Box<dyn Provider>> = vec![
-        Box::new(calculator::CalculatorProvider::new(&p.calculator)),
+        Box::new(calculator::CalculatorProvider::new(
+            &p.calculator,
+            Some(Arc::clone(rates)),
+        )),
         Box::new(apps::AppsProvider::new(
             apps::Settings::from_config(&p.apps, keyword_weight),
             p.apps.weight,
@@ -178,6 +188,8 @@ fn build_providers(
     );
     providers.push(Box::new(links));
     providers.push(Box::new(quickrun));
+    providers.push(Box::new(assistant::AssistantProvider::new(&p.assistant)));
+    providers.push(Box::new(work_hours::WorkHoursProvider::new(&p.work_hours)));
     // Root commands for every scoped provider.
     let scopes = providers
         .iter()
@@ -216,6 +228,12 @@ impl Relay {
             l.config_changed();
         }
     }
+
+    fn fetch(&self, url: &str) {
+        if let Some(l) = self.listener() {
+            l.fetch(url.to_owned());
+        }
+    }
 }
 
 impl Host for Relay {
@@ -241,6 +259,8 @@ pub struct Engine {
     frecency: Frecency,
     /// Outlives catalogs: a config reload must not drop the history.
     clipboard: Arc<ClipboardStore>,
+    /// Downloaded exchange rates; outlive catalogs.
+    rates: Arc<Rates>,
     scratch: Mutex<Scratch>,
     generation: AtomicU64,
     relay: Arc<Relay>,
@@ -268,11 +288,24 @@ impl Engine {
         snippets.set_clipboard_history(Some(
             Arc::clone(&clipboard) as Arc<dyn snippets::ClipboardHistory>
         ));
+        let rates = Arc::new(Rates::new(
+            &config.providers.calculator.currency,
+            Some(data_dir.join(EXCHANGE_RATES_DIR)),
+            {
+                let relay = Arc::clone(&relay);
+                Arc::new(move |url: &str| relay.fetch(url))
+            },
+            {
+                let host = Arc::clone(&host);
+                Box::new(move || host.invalidated())
+            },
+        ));
         let providers = Arc::new(build_providers(
             &config,
             &host,
             &snippets,
             &clipboard,
+            &rates,
             config_path,
         ));
         let r = &config.ranking;
@@ -292,6 +325,7 @@ impl Engine {
             applied: Mutex::new(text),
             frecency,
             clipboard,
+            rates,
             scratch: Mutex::default(),
             generation: AtomicU64::new(0),
             relay,
@@ -372,6 +406,7 @@ impl Engine {
                 &self.host,
                 &self.snippets,
                 &self.clipboard,
+                &self.rates,
                 &self.config_path,
             ))
         };
@@ -427,6 +462,12 @@ impl Engine {
 
     /// Ranked results for `text` across the root providers. Synchronous and
     /// cheap: built for every keystroke.
+    /// The body the shell downloaded for a [`Listener::fetch`] of `url`.
+    /// Returns whether it was used.
+    pub fn fetched(&self, url: &str, body: &[u8]) -> bool {
+        self.rates.fetched(url, body, rates::now_ms())
+    }
+
     pub fn query(&self, text: &str) -> ResultSet {
         self.collect(text, None)
     }
@@ -482,13 +523,36 @@ impl Engine {
         } else {
             catalog.config.search.max_results
         };
+        let mut recents = 0;
         if browsing {
-            hits.truncate(limit); // the provider's order is the order
+            // The provider's order is the order, after what was used last.
+            // Before the cut: a recent item may be listed beyond it.
+            for (provider, snapshot) in catalog.providers.iter().zip(&snapshots) {
+                if let (Some(scope), Some(_)) = (&provider.info().scope, snapshot) {
+                    recents = self.recents_first(hits, &snapshots, scope.recents);
+                }
+            }
+            hits.truncate(limit);
+            recents = recents.min(hits.len());
         } else {
             self.rank(hits, &snapshots, &catalog, limit);
         }
         let grouped = scope.is_none() && catalog.config.search.group_by_provider;
-        let (sections, rows) = Self::arrange(hits.drain(..), &catalog, grouped);
+        let (mut sections, rows) = Self::arrange(hits.drain(..), &catalog, grouped);
+        if recents > 0 {
+            sections = vec![SectionRange {
+                title: catalog.config.search.recents_title.clone(),
+                start: 0,
+                count: recents,
+            }];
+            if let Some(next) = rows.get(recents) {
+                sections.push(SectionRange {
+                    title: catalog.section_title(next.provider),
+                    start: recents,
+                    count: rows.len() - recents,
+                });
+            }
+        }
         ResultSet::new(
             generation,
             sections,
@@ -669,6 +733,35 @@ impl Engine {
         )?));
         *applied = text;
         Ok(())
+    }
+
+    /// Move the `count` most recently used hits to the front, latest first;
+    /// the others keep their order. Returns how many were moved.
+    fn recents_first(
+        &self,
+        hits: &mut [Hit],
+        snapshots: &[Option<Arc<dyn Snapshot>>],
+        count: usize,
+    ) -> usize {
+        let usage = self.frecency.view(unix_now());
+        if count == 0 || usage.is_empty() {
+            return 0;
+        }
+        let mut recent: Vec<(Reverse<u64>, usize)> = hits
+            .iter()
+            .enumerate()
+            .filter_map(|(at, hit)| Some((Reverse(usage.last_used(hit_key(hit, snapshots))?), at)))
+            .collect();
+        recent.sort_unstable();
+        recent.truncate(count);
+        for hit in hits.iter_mut() {
+            hit.order = u128::MAX;
+        }
+        for (order, &(_, at)) in (0..).zip(&recent) {
+            hits[at].order = order;
+        }
+        hits.sort_by_key(|hit| hit.order);
+        recent.len()
     }
 
     /// Score every hit, then keep the best `max_results` in order.

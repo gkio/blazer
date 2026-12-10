@@ -1,4 +1,5 @@
-//! Blazer's own commands: open the settings file, reload it, quit.
+//! Built-in commands: show the desktop, and Blazer's own (open the settings
+//! file, reload it, quit).
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -21,6 +22,8 @@ const NEW_CONFIG: &str =
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Command {
+    /// Move every window aside, or back.
+    ShowDesktop,
     /// Open the user's settings file (created if missing).
     OpenConfig,
     /// Re-read the settings file now.
@@ -31,6 +34,7 @@ pub enum Command {
 impl Command {
     fn id(self) -> &'static str {
         match self {
+            Self::ShowDesktop => "show-desktop",
             Self::OpenConfig => "open-config",
             Self::ReloadConfig => "reload-config",
             Self::Quit => "quit",
@@ -185,6 +189,7 @@ impl Provider for SystemProvider {
             .find(id)
             .ok_or_else(|| ProviderError::UnknownItem(format!("{ID}:{id}")))?;
         let effect = match command {
+            Command::ShowDesktop => Effect::ShowDesktop,
             Command::OpenConfig => {
                 ensure_exists(&self.config_path).map_err(|e| {
                     ProviderError::Failed(format!(

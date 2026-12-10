@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Blazer — custom command icons</title>
+<script src="assets.js"></script>
+<style>
+:root{--font:-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+*{box-sizing:border-box;margin:0}
+body{font-family:var(--font);-webkit-font-smoothing:antialiased;background:#1c1c1e;color:#e5e5ea;padding:28px}
+h1{font-size:22px;margin-bottom:4px}
+h2{font-size:15px;margin:24px 0 10px;color:#c7c7cc}
+p.lead{color:#98989d;font-size:13px;margin-bottom:12px;line-height:1.5}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.desk{border-radius:16px;padding:14px;background:linear-gradient(115deg,#c9cfe3,#dcd6cf 45%,#6fa8ef 46%,#1f6be8)}
+.dark .desk{background:linear-gradient(115deg,#1b1f2e,#262434 45%,#173a86 46%,#061846)}
+.light{--fg:rgba(0,0,0,.85);--fg2:rgba(0,0,0,.5);--fill2:rgba(0,0,0,.1);--sel:rgba(0,0,0,.08)}
+.dark{--fg:rgba(255,255,255,.92);--fg2:rgba(255,255,255,.55);--fill2:rgba(255,255,255,.14);--sel:rgba(255,255,255,.13)}
+.panel{border-radius:24px;padding:6px;backdrop-filter:blur(14px) saturate(190%);background:rgba(255,255,255,.42);box-shadow:0 12px 30px rgba(0,20,60,.18),inset 0 0 0 .5px rgba(255,255,255,.8);color:var(--fg)}
+.dark .panel{background:rgba(28,30,38,.58);box-shadow:0 12px 30px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.2)}
+.row{display:flex;align-items:center;gap:13px;height:50px;padding:0 10px;border-radius:16px}
+.row.sel{background:var(--sel)}
+.row img{width:34px;height:34px;flex:none}
+.txt{flex:1;display:flex;flex-direction:column}.t{font-size:15px}.s{font-size:12px;color:var(--fg2)}
+.chip{font-size:13px;color:var(--fg2);background:var(--fill2);border-radius:7px;padding:2px 8px}
+.large{display:flex;gap:28px;flex-wrap:wrap;padding:20px;border-radius:16px;background:linear-gradient(115deg,#c9cfe3,#dcd6cf 45%,#6fa8ef 46%,#1f6be8)}
+.large figure{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:#1c1c1e}
+.large img{width:128px;height:128px}
+.mixed .row img.real{opacity:1}
+</style>
+</head>
+<body>
+<h1>Command icons: generated images (Codex) + System Settings + window tile</h1>
+<p class="lead">Left: in light mode, right: dark. The first block mixes them with real app results to check they sit at the same weight as Safari or Slack without looking like those apps.</p>
+<h2>Mixed with real results</h2>
+<div class="pair" id="mixed"></div>
+<h2>All command icons</h2>
+<div class="pair" id="all"></div>
+<h2>At 128 pt</h2>
+<div class="large" id="large"></div>
+<script>
+const A = window.APPS || {};
+const C = [["clipboard-history", "Clipboard History"], ["emoji-symbols", "Search Emoji & Symbols"], ["snippets", "Search Snippets"],
+  ["quicklinks", "Search Quicklinks"], ["script-commands", "Script Commands"], ["system-commands", "System"], ["window-management", "Window Management"]];
+// Generated raster icons for the five groups; System uses the real System
+// Settings icon; Window Management the accent window tile chosen earlier.
+const icon = (f) => f === "system-commands" ? A.Settings : f === "window-management" ? "icons/window-management.svg" : `icons/raster/${f}.png`;
+const row = (src, t, s, chip, sel) => `<div class="row${sel ? " sel" : ""}"><img src="${src}" alt=""><span class="txt"><span class="t">${t}</span><span class="s">${s}</span></span><span class="chip">${chip}</span></div>`;
+const mixed = [row(A.Safari, "Safari", "Application", "⌘1", true), row(icon("clipboard-history"), "Clipboard History", "Command", "⌘2"),
+  row(A.Slack, "Slack", "Application", "⌘3"), row(icon("snippets"), "Search Snippets", "Command", "⌘4"), row(icon("script-commands"), "Script Commands", "Command", "⌘5")].join("");
+const all = C.map(([f, t], i) => row(icon(f), t, "Command", `⌘${i + 1}`, i === 0)).join("");
+const pair = (html) => `<div class="light"><div class="desk"><div class="panel">${html}</div></div></div><div class="dark"><div class="desk"><div class="panel">${html}</div></div></div>`;
+document.getElementById("mixed").innerHTML = pair(mixed);
+document.getElementById("all").innerHTML = pair(all);
+document.getElementById("large").innerHTML = C.map(([f, t]) => `<figure><img src="${icon(f)}" alt=""><figcaption>${t}</figcaption></figure>`).join("");
+</script>
+</body>
+</html>

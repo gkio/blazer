@@ -4,18 +4,19 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use arc_swap::ArcSwap;
 
+use crate::color::Rgba;
 use crate::config::ClipboardConfig;
 use crate::model::{Representation, RepresentationData};
 use crate::query::Haystack;
 use crate::text::percent_decode;
 use unicode_segmentation::UnicodeSegmentation as _;
 
-use super::persist::{self, Blobs, Op, Pending, PersistError, Row, Writer};
+use super::persist::{self, Blobs, Doomed, Op, Pending, PersistError, Row, Writer};
 use super::rules::{PatternError, Rules};
 use super::{Capture, Content, Data, Kind, Offer, Rep, RepData};
 
@@ -44,6 +45,8 @@ pub struct Entry {
     pub preview: Option<PathBuf>,
     /// Width and height of an image clip.
     pub dimensions: Option<(u32, u32)>,
+    /// The colour of a colour clip.
+    pub color: Option<Rgba>,
     pub source_name: Option<String>,
     pub bytes: u64,
     pub pinned: bool,
@@ -100,7 +103,8 @@ impl Settings {
             rules: Rules::new(config)?,
             dedupe_ignored: config.dedupe_ignored_types.iter().cloned().collect(),
             max_items: config.max_items,
-            max_age_ms: (config.max_age_days > 0).then(|| config.max_age_days * MS_PER_DAY),
+            max_age_ms: (config.max_age_days > 0)
+                .then(|| config.max_age_days.saturating_mul(MS_PER_DAY)),
             inline_text_max_bytes: config.inline_text_max_bytes,
             search_max_chars: config.search_max_chars,
             title_max_chars: config.title_max_chars,
@@ -184,7 +188,12 @@ pub struct ClipboardStore {
     /// Pasteboard changes that were never captured (coalesced triggers,
     /// Blazer's own writes). Diagnostics only.
     missed: AtomicU64,
+    /// `State::last_change` for `plan`, which runs on the main thread and
+    /// must not wait on a capture hashing a large file under the lock.
+    /// `NO_CHANGE` until the first capture.
+    last_change: AtomicI64,
     pending: Pending,
+    doomed: Doomed,
     blobs: Option<Blobs>,
     writer: Writer,
 }
@@ -201,14 +210,22 @@ impl ClipboardStore {
         let (connection, blobs) = persist::open(dir)?;
         let rows = persist::load(&connection)?;
         let pending = Pending::default();
+        let doomed = Doomed::default();
         let store = Self {
             state: Mutex::default(),
             index: ArcSwap::default(),
             settings: ArcSwap::from_pointee(settings),
             paused: AtomicBool::new(false),
             missed: AtomicU64::new(0),
-            writer: Writer::start(connection, blobs.clone(), Arc::clone(&pending)),
+            last_change: AtomicI64::new(NO_CHANGE),
+            writer: Writer::start(
+                connection,
+                blobs.clone(),
+                Arc::clone(&pending),
+                Arc::clone(&doomed),
+            ),
             pending,
+            doomed,
             blobs,
         };
         {
@@ -245,14 +262,18 @@ impl ClipboardStore {
         if !settings.enabled || self.is_paused() {
             return None;
         }
-        if !is_newer(self.lock().last_change, offer.change_count) {
+        let last = self.last_change.load(Ordering::Acquire);
+        // Advisory: `capture` checks again under the lock.
+        if !is_newer((last != NO_CHANGE).then_some(last), offer.change_count) {
             return None;
         }
         settings.rules.plan(offer)
     }
 
-    /// Record a copy. Returns whether the history changed. Cheap and
-    /// I/O-free: persistence happens on the writer thread.
+    /// Record a copy. Returns whether the history changed. Not for the main
+    /// thread: a spooled file is hashed and moved in under the lock
+    /// (milliseconds for a large image); the database is written by the
+    /// writer thread.
     pub fn capture(&self, capture: Capture, now: u64) -> bool {
         // Spooled files are ours from here on; whatever isn't moved into the
         // history is deleted when this returns.
@@ -286,6 +307,8 @@ impl ClipboardStore {
             self.missed.fetch_add(skipped, Ordering::Relaxed);
         }
         state.last_change = Some(capture.change_count);
+        self.last_change
+            .store(capture.change_count, Ordering::Release);
         let Some(accepted) = settings.rules.accept(capture) else {
             return false;
         };
@@ -372,6 +395,12 @@ impl ClipboardStore {
     /// moved in now (a rename). False if a file could not be kept.
     fn keep(&self, blobs: impl Iterator<Item = NewBlob>) -> bool {
         for blob in blobs {
+            let (NewBlob::Bytes(hash, _) | NewBlob::File(hash, _)) = &blob;
+            // Before the file is reused: a queued deletion must not take it.
+            self.doomed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(hash);
             match blob {
                 NewBlob::Bytes(hash, bytes) => {
                     self.pending
@@ -431,7 +460,7 @@ impl ClipboardStore {
             (clip.row.clone(), Arc::clone(&clip.entry))
         };
         let text = match entry.kind {
-            Kind::Text | Kind::Link => row
+            Kind::Text | Kind::Link | Kind::Color => row
                 .reps
                 .iter()
                 .find(|r| r.uti == settings.plain_text)
@@ -615,7 +644,11 @@ impl ClipboardStore {
     /// limit: the oldest are first in the order, so this is O(evicted).
     fn evict(&self, state: &mut State, settings: &Settings, now: u64) {
         let excess = state.order.recent.len().saturating_sub(settings.max_items);
-        let expired = |last: u64| settings.max_age_ms.is_some_and(|age| last + age < now);
+        let expired = |last: u64| {
+            settings
+                .max_age_ms
+                .is_some_and(|age| last.saturating_add(age) < now)
+        };
         let doomed: Vec<u64> = state
             .order
             .recent
@@ -649,6 +682,10 @@ impl ClipboardStore {
                             .lock()
                             .unwrap_or_else(PoisonError::into_inner)
                             .remove(&blob);
+                        self.doomed
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .insert(blob.clone());
                         orphans.push(blob);
                     }
                 }
@@ -708,6 +745,8 @@ impl ClipboardStore {
         } else if let Some(text) = &plain {
             let kind = if is_link(text, &settings.link_schemes) {
                 Kind::Link
+            } else if Rgba::parse(text).is_some() {
+                Kind::Color
             } else {
                 Kind::Text
             };
@@ -720,10 +759,15 @@ impl ClipboardStore {
         let dimensions = image_blob
             .filter(|_| kind == Kind::Image)
             .and_then(|blob| self.image_size(blob));
+        let color = plain
+            .as_deref()
+            .filter(|_| kind == Kind::Color)
+            .and_then(Rgba::parse);
         Entry {
             id: row.id,
             key: format!("{ID}:{}", row.id),
             dimensions,
+            color,
             title: truncate(&title, settings.title_max_chars),
             kind,
             preview,
@@ -863,6 +907,8 @@ fn digest(reps: &[Rep], ignored: &HashSet<String>) -> [u8; 32] {
     }
     *hasher.finalize().as_bytes()
 }
+
+const NO_CHANGE: i64 = i64::MIN;
 
 fn is_newer(last: Option<i64>, change_count: i64) -> bool {
     last.is_none_or(|last| change_count > last)

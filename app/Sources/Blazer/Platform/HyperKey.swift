@@ -1,20 +1,27 @@
 import ApplicationServices
 import BlazerCore
 import Foundation
+import IOKit.hid
 
 /// Hyper Key: while the source key (Caps Lock by default) is
 /// held, every key event carries ⌃⌥⇧⌘, so `hyper+a` works anywhere.
 ///
-/// Mechanism (as in ospfranco/sol): `hidutil` remaps the source key to an
-/// otherwise unused proxy key (F18), and a session event tap tracks the proxy
-/// and rewrites modifier flags. The tap runs on its own thread because it sits
-/// in the path of every keystroke system-wide: a busy main thread must never
-/// add typing latency. The user's own `hidutil` mappings are preserved and
-/// restored on stop.
+/// Mechanism (as in ospfranco/sol, royxue/hyperlayer, HyprMac): each
+/// keyboard's `UserKeyMapping` remaps the source key to an otherwise unused
+/// proxy key (F18), and a session event tap tracks the proxy and rewrites
+/// modifier flags. The tap runs on its own thread because it sits in the path
+/// of every keystroke system-wide: a busy main thread must never add typing
+/// latency.
+///
+/// The mapping is not durable: keyboards rebuilt on wake, reconnected over
+/// Bluetooth or plugged in later come without it, and the system can empty a
+/// keyboard's list. So it is re-checked per keyboard when one arrives and on
+/// a slow timer, and rewritten when any keyboard lacks it.
 final class HyperKey {
     private let config: BlazerCore.HyperKey
     private var tap: EventTapThread?
-    private var previousMappings: [[String: UInt64]] = []
+    private var arrivals: KeyboardArrivals?
+    private var recheck: Timer?
 
     init(config: BlazerCore.HyperKey) {
         self.config = config
@@ -24,10 +31,24 @@ final class HyperKey {
     func start() -> Bool {
         guard AXIsProcessTrusted() else { return false }
         let tap = EventTapThread(proxyKeyCode: Int64(config.proxyKeyCode), flags: hyperFlags)
-        guard tap.start() else { return false }
+        guard tap.start() else {
+            log.error("hyper key: event tap not created")
+            return false
+        }
         self.tap = tap
-        previousMappings = KeyMapping.current().filter { $0[KeyMapping.source] != config.sourceUsage }
-        KeyMapping.apply(previousMappings + [[KeyMapping.source: config.sourceUsage, KeyMapping.destination: config.proxyUsage]])
+        ensureMapping()
+        // A keyboard's event service shows up a beat after its registry entry.
+        arrivals = KeyboardArrivals { [weak self] in
+            for delay in [1.0, 4.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { self?.ensureMapping() }
+            }
+        }
+        // ponytail: safety net for resets nothing announces (seen 2026-12-09:
+        // both keyboards emptied, no wake since boot); drop it once the
+        // trigger is known and observable.
+        recheck = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ensureMapping() }
+        }
         return true
     }
 
@@ -35,7 +56,18 @@ final class HyperKey {
         guard let tap else { return }
         tap.stop()
         self.tap = nil
-        KeyMapping.apply(previousMappings)
+        arrivals = nil
+        recheck?.invalidate()
+        recheck = nil
+        KeyMapping.remove(entry)
+    }
+
+    private func ensureMapping() {
+        KeyMapping.install(entry)
+    }
+
+    private var entry: KeyMapping.Entry {
+        [KeyMapping.source: config.sourceUsage, KeyMapping.destination: config.proxyUsage]
     }
 
     private var hyperFlags: CGEventFlags {
@@ -45,29 +77,66 @@ final class HyperKey {
     }
 }
 
-/// `hidutil property UserKeyMapping`, the public interface to IOHID key remapping.
-private enum KeyMapping {
+/// `UserKeyMapping` on the keyboards' HID event services, through `hidutil`:
+/// it holds the private `com.apple.private.hid.client.service-protected`
+/// entitlement. In-process, `IOHIDServiceClientSetProperty` on a keyboard is
+/// refused for Blazer even with Input Monitoring granted.
+nonisolated private enum KeyMapping {
+    typealias Entry = [String: UInt64]
     static let source = "HIDKeyboardModifierMappingSrc"
     static let destination = "HIDKeyboardModifierMappingDst"
+    private static let keyboards = #"{"PrimaryUsagePage":1,"PrimaryUsage":6}"#
     private static let tool = URL(filePath: "/usr/bin/hidutil")
 
-    static func current() -> [[String: UInt64]] {
-        guard
-            let output = run(["property", "--get", "UserKeyMapping"]),
-            let plist = try? PropertyListSerialization.propertyList(from: output, format: nil),
-            let entries = plist as? [[String: Any]]
-        else { return [] }
-        return entries.compactMap { entry in
-            guard let src = (entry[source] as? NSNumber)?.uint64Value,
-                  let dst = (entry[destination] as? NSNumber)?.uint64Value else { return nil }
-            return [source: src, destination: dst]
+    /// Writes `entry` when a keyboard lacks it, keeping the other entries
+    /// and replacing any other mapping of the same source key.
+    static func install(_ entry: Entry) {
+        guard let lists = perKeyboard() else { return }
+        let missing = lists.filter { !$0.contains(entry) }.count
+        guard missing > 0 else { return }
+        // ponytail: one list for every keyboard (hidutil can't match a
+        // RegistryID), so a remap set on one keyboard alone spreads to all;
+        // match VendorID+ProductID+LocationID per keyboard if that matters.
+        set(unique(lists.joined().filter { $0[source] != entry[source] }) + [entry], matching: keyboards)
+        let still = (perKeyboard() ?? []).filter { !$0.contains(entry) }.count
+        log.notice("hyper key: mapped \(missing) of \(lists.count) keyboard(s), \(still) still unmapped")
+    }
+
+    /// Takes `entry` off every service, the system-wide default included,
+    /// where earlier builds put it.
+    static func remove(_ entry: Entry) {
+        set(unique((perKeyboard() ?? []).joined().filter { $0 != entry }), matching: nil)
+    }
+
+    /// Each keyboard's list. `hidutil --get` prints a table: one row per
+    /// service, its value an OpenStep plist.
+    private static func perKeyboard() -> [[Entry]]? {
+        guard let output = run(["property", "--matching", keyboards, "--get", "UserKeyMapping"]) else { return nil }
+        let lists = parse(String(decoding: output, as: UTF8.self))
+        if lists.isEmpty { log.error("hyper key: hidutil lists no keyboards") }
+        return lists
+    }
+
+    static func parse(_ table: String) -> [[Entry]] {
+        table.split(separator: /\n(?=[0-9a-fA-F]+\s+UserKeyMapping\s)/).dropFirst().map { row in
+            let value = row.split(separator: "UserKeyMapping", maxSplits: 1).last ?? ""
+            let plist = try? PropertyListSerialization.propertyList(from: Data(value.utf8), format: nil)
+            return (plist as? [[String: Any]] ?? []).compactMap { entry in
+                guard let src = (entry[source] as? String).flatMap(UInt64.init),
+                      let dst = (entry[destination] as? String).flatMap(UInt64.init) else { return nil }
+                return [source: src, destination: dst]
+            }
         }
     }
 
-    static func apply(_ mappings: [[String: UInt64]]) {
-        guard let json = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": mappings]),
-              let text = String(data: json, encoding: .utf8) else { return }
-        _ = run(["property", "--set", text])
+    private static func set(_ mappings: [Entry], matching: String?) {
+        guard let json = try? JSONSerialization.data(withJSONObject: ["UserKeyMapping": mappings]) else { return }
+        let target = matching.map { ["--matching", $0] } ?? []
+        _ = run(["property"] + target + ["--set", String(decoding: json, as: UTF8.self)])
+    }
+
+    private static func unique(_ entries: [Entry]) -> [Entry] {
+        entries.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     private static func run(_ arguments: [String]) -> Data? {
@@ -86,6 +155,65 @@ private enum KeyMapping {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         process.waitUntilExit()
         return process.terminationStatus == 0 ? data : nil
+    }
+}
+
+/// Calls back when a keyboard's HID event service appears in the registry:
+/// a wake, a Bluetooth reconnect, a plug-in. A registry notification, so
+/// nothing polls and no permission is needed.
+private final class KeyboardArrivals {
+    private let onArrival: () -> Void
+    private var port: IONotificationPortRef?
+    private var iterator: io_iterator_t = 0
+
+    init(onArrival: @escaping () -> Void) {
+        self.onArrival = onArrival
+        guard let port = IONotificationPortCreate(kIOMainPortDefault) else { return }
+        IONotificationPortSetDispatchQueue(port, .main)
+        let matching = IOServiceMatching("IOHIDEventService") as NSMutableDictionary
+        matching[kIOPropertyMatchKey] = [
+            kIOHIDPrimaryUsagePageKey: kHIDPage_GenericDesktop,
+            kIOHIDPrimaryUsageKey: kHIDUsage_GD_Keyboard,
+        ]
+        let status = IOServiceAddMatchingNotification(
+            port, kIOFirstMatchNotification, matching, keyboardArrived,
+            Unmanaged.passUnretained(self).toOpaque(), &iterator
+        )
+        guard status == KERN_SUCCESS else {
+            log.error("hyper key: cannot watch keyboards (\(status))")
+            IONotificationPortDestroy(port)
+            return
+        }
+        self.port = port
+        _ = Self.drain(iterator) // Keyboards already here; draining arms the notification.
+    }
+
+    isolated deinit {
+        if iterator != 0 { IOObjectRelease(iterator) }
+        if let port { IONotificationPortDestroy(port) }
+    }
+
+    fileprivate func arrived() {
+        if Self.drain(iterator) > 0 { onArrival() }
+    }
+
+    private static func drain(_ iterator: io_iterator_t) -> Int {
+        var count = 0
+        while case let service = IOIteratorNext(iterator), service != 0 {
+            IOObjectRelease(service)
+            count += 1
+        }
+        return count
+    }
+}
+
+/// IOKit calls back on the main queue (see `IONotificationPortSetDispatchQueue`).
+nonisolated private func keyboardArrived(_ context: UnsafeMutableRawPointer?, _: io_iterator_t) {
+    guard let context else { return }
+    let address = UInt(bitPattern: context) // Sendable stand-in for the context pointer.
+    MainActor.assumeIsolated {
+        guard let pointer = UnsafeMutableRawPointer(bitPattern: address) else { return }
+        Unmanaged<KeyboardArrivals>.fromOpaque(pointer).takeUnretainedValue().arrived()
     }
 }
 

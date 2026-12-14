@@ -289,11 +289,14 @@ layout = "preview"
 # true: running an item keeps the launcher open, so you can pick several; Esc
 # or a click elsewhere closes it.
 keep_open = false
-# macOS has no public pasteboard-change notification, and Blazer never polls.
-# The shell checks NSPasteboard.changeCount only after events that can copy
-# (⌘C/⌘X, mouse up, app switch, opening the history, wake). Apps write the
-# pasteboard slightly after the event, so it checks at the first delay and,
-# if nothing changed yet, once more at the second (milliseconds).
+# macOS has no pasteboard-change notification, so, like other clipboard
+# managers, the shell polls NSPasteboard.changeCount (a cheap counter read; no
+# data is read unless it moved). Two copies within one interval keep only the
+# second. The timer gets 25% leeway so macOS can coalesce its wakeups.
+# 0 captures only when the history opens. Takes effect on restart.
+capture_poll_interval_ms = 500
+# Opening the history checks at once and, since apps write the pasteboard
+# slightly after the copy, again at these delays (milliseconds).
 capture_check_delays_ms = [30, 250]
 # Retention. Pinned clips are never evicted.
 max_items = 500

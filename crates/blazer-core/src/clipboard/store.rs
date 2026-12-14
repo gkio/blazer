@@ -120,6 +120,9 @@ impl Settings {
 struct Clip {
     row: Row,
     entry: Arc<Entry>,
+    /// Characters and words of a text clip, counted on its first preview:
+    /// a clip's content never changes, and counting 1 MB takes milliseconds.
+    counts: Option<(u64, u64)>,
 }
 
 /// Clips in one part of the display order, keyed by `(time, id)`.
@@ -297,7 +300,7 @@ impl ClipboardStore {
         }
         let capture = self.admit(capture, &settings);
         let mut state = self.lock();
-        // Captures are event-triggered, so they can arrive late or coalesce
+        // Captures are polled, so they can arrive late or coalesce
         // several changes: only a newer pasteboard state counts.
         if !is_newer(state.last_change, capture.change_count) {
             return false;
@@ -454,17 +457,24 @@ impl ClipboardStore {
     /// full, returned cut to `max_chars`) or the image, and the clip's record.
     pub fn details(&self, id: u64, max_chars: usize) -> Option<ClipDetails> {
         let settings = self.settings.load();
-        let (row, entry) = {
+        let (row, entry, cached) = {
             let state = self.lock();
             let clip = state.clips.get(&id)?;
-            (clip.row.clone(), Arc::clone(&clip.entry))
+            (clip.row.clone(), Arc::clone(&clip.entry), clip.counts)
+        };
+        let counted = matches!(entry.kind, Kind::Text | Kind::Link);
+        // Only the shown prefix is read once the counts are known.
+        let read = if counted && cached.is_none() {
+            usize::MAX
+        } else {
+            max_chars
         };
         let text = match entry.kind {
             Kind::Text | Kind::Link | Kind::Color => row
                 .reps
                 .iter()
                 .find(|r| r.uti == settings.plain_text)
-                .and_then(|r| self.rep_text(r, usize::MAX)),
+                .and_then(|r| self.rep_text(r, read)),
             Kind::Files => Some(
                 row.reps
                     .iter()
@@ -479,16 +489,18 @@ impl ClipboardStore {
             ),
             Kind::Image => None,
         };
-        let counts = text
-            .as_deref()
-            .filter(|_| matches!(entry.kind, Kind::Text | Kind::Link))
-            .map(|text| {
-                let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
-                (
-                    count(text.chars().count()),
-                    count(text.unicode_words().count()),
-                )
-            });
+        let counts = cached.or_else(|| {
+            let text = text.as_deref().filter(|_| counted)?;
+            let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
+            let counts = (
+                count(text.chars().count()),
+                count(text.unicode_words().count()),
+            );
+            if let Some(clip) = self.lock().clips.get_mut(&id) {
+                clip.counts = Some(counts);
+            }
+            Some(counts)
+        });
         Some(ClipDetails {
             kind: entry.kind,
             text: text.map(|text| truncate(&text, max_chars)),
@@ -603,7 +615,14 @@ impl ClipboardStore {
         state.by_hash.insert(row.hash, row.id);
         let entry = Arc::new(self.entry(&row, settings));
         state.order.insert(&row, &entry);
-        state.clips.insert(row.id, Clip { row, entry });
+        state.clips.insert(
+            row.id,
+            Clip {
+                row,
+                entry,
+                counts: None,
+            },
+        );
     }
 
     fn touch_locked(

@@ -1,10 +1,8 @@
 //! Clipboard history capture, exported to the shell.
 //!
-//! macOS has no public pasteboard-change notification and Blazer never
-//! polls. After an event that may have copied something (⌘C/⌘X, mouse up,
-//! app switch, opening the history, wake), the shell reads
-//! `NSPasteboard.changeCount` at each of `check_delays_ms` until it changes,
-//! then:
+//! macOS has no public pasteboard-change notification, so the shell polls
+//! `NSPasteboard.changeCount` every `poll_interval_ms` (and, when the history
+//! opens, at once and at each of `check_delays_ms`). When it changes:
 //! 1. sends the type names per pasteboard item to `clipboard_plan` (no data
 //!    read yet);
 //! 2. if a plan comes back, reads only those types and sends them to
@@ -58,6 +56,8 @@ pub struct ClipboardSettings {
     /// After a trigger, check the pasteboard at each of these delays (ms)
     /// until its change count moves.
     pub check_delays_ms: Vec<u64>,
+    /// How often the shell polls the pasteboard's change count.
+    pub poll_interval_ms: u64,
     /// Larger data goes as a file in `spool_dir`.
     pub inline_max_bytes: u64,
     /// `None`: send everything inline.
@@ -74,6 +74,7 @@ impl Engine {
         self.0.with_config(|c| ClipboardSettings {
             enabled: c.providers.clipboard.enabled,
             check_delays_ms: c.providers.clipboard.capture_check_delays_ms.clone(),
+            poll_interval_ms: c.providers.clipboard.capture_poll_interval_ms,
             inline_max_bytes: c.providers.clipboard.inline_capture_max_bytes as u64,
             spool_dir,
         })

@@ -125,8 +125,8 @@ fn search_1000(bencher: divan::Bencher, text: &str) {
     bencher.bench(|| engine.query_scope("clipboard", divan::black_box(text)));
 }
 
-/// The preview pane for the selected clip: a sentence, and 1 MB of text
-/// (read from its file and counted in full).
+/// The preview pane shown again for a clip: a sentence, and 1 MB of text
+/// (counted on its first preview; only the shown prefix is read again).
 #[divan::bench(args = [64, 1_000_000])]
 fn preview(bencher: divan::Bencher, bytes: usize) {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -136,4 +136,25 @@ fn preview(bencher: divan::Bencher, bytes: usize) {
     store.flush();
     let id = store.index().entries[0].id;
     bencher.bench(|| store.details(divan::black_box(id), 20_000));
+}
+
+/// The first preview of each clip, as when arrowing through the history:
+/// nothing about the clip has been counted yet.
+#[divan::bench(args = [64, 1_000_000], sample_count = 30)]
+fn preview_first(bencher: divan::Bencher, bytes: usize) {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let store = ClipboardStore::open(Some(dir.path()), &config(), 0).expect("store opens");
+    let text = "lorem ipsum ".repeat(bytes / 12 + 1);
+    let n = AtomicI64::new(0);
+    bencher
+        .with_inputs(|| {
+            let n = n.fetch_add(1, Ordering::Relaxed);
+            store.capture(
+                copy("public.utf8-plain-text", format!("{n} {text}").into_bytes()),
+                1,
+            );
+            store.flush();
+            store.index().entries[0].id
+        })
+        .bench_values(|id| store.details(id, 20_000));
 }

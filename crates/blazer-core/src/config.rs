@@ -312,6 +312,7 @@ pub struct ClipboardConfig {
     pub layout: crate::model::ScopeLayout,
     /// Running an item keeps the launcher open in this view.
     pub keep_open: bool,
+    pub capture_poll_interval_ms: u64,
     pub capture_check_delays_ms: Vec<u64>,
     pub max_items: usize,
     pub max_age_days: u64,

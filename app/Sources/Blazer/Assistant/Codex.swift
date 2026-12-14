@@ -1,3 +1,4 @@
+import BlazerDictation
 import Foundation
 
 /// The assistant behind Quick AI and Chat: one `codex app-server` process
@@ -10,7 +11,7 @@ import Foundation
 final class Codex {
     /// Which model answers and how hard it thinks.
     struct Settings {
-        var model = "gpt-6.2-astra"
+        var model = codexModel
         var effort = "medium"
     }
 

@@ -86,7 +86,7 @@ func callModel(instructions: String, input: String, timeout: TimeInterval = 20, 
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
         req.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": textModel, "stream": true, "store": false,
+            "model": codexModel, "stream": true, "store": false,
             "reasoning": ["effort": "medium"],
             "instructions": instructions,
             "input": [["role": "user", "content": [["type": "input_text", "text": input]]]],

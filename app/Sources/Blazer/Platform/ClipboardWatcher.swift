@@ -2,33 +2,36 @@ import AppKit
 import BlazerCore
 
 /// Feeds clipboard history. macOS posts no pasteboard-change notification,
-/// so the change count is read only after events that can follow a copy:
-/// switching apps, waking, opening the launcher or its clipboard view (and,
-/// with the shared event tap, ⌘C/⌘X and mouse-ups). A trigger checks now and
-/// then at the engine's delays until the count changes; triggers arriving
-/// meanwhile join it. Nothing runs while idle.
+/// so, like Maccy and Hammerspoon, the change count is polled on a timer;
+/// only a moved count reads anything more. The frontmost app at that moment
+/// is the copy's source. Opening the launcher triggers an immediate check
+/// (then retries at the engine's delays) so the history is current.
 final class ClipboardWatcher {
     private let engine: Engine
     private let settings: ClipboardSettings
     private var seenChangeCount = NSPasteboard.general.changeCount
+    /// Reads of a change count that found nothing yet.
+    private var emptyReads = (changeCount: 0, tries: 0)
     private var pending: Task<Void, Never>?
+    private var timer: Timer?
     /// Spooling large data and the engine's capture stay off the main thread.
     private let queue = DispatchQueue(label: "blazer.clipboard.capture", qos: .utility)
-    private var observers: [NSObjectProtocol] = []
 
     init(engine: Engine) {
         self.engine = engine
         settings = engine.clipboardSettings()
-        let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didWakeNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.trigger() }
-            })
+        guard settings.enabled, settings.pollIntervalMs > 0 else { return }
+        let interval = Double(settings.pollIntervalMs) / 1000
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.captureIfChanged() }
         }
+        timer.tolerance = interval / 4 // lets macOS coalesce wakeups
+        RunLoop.main.add(timer, forMode: .common) // keeps firing during menus and drags
+        self.timer = timer
     }
 
     isolated deinit {
-        observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        timer?.invalidate()
         pending?.cancel()
     }
 
@@ -55,16 +58,26 @@ final class ClipboardWatcher {
         let pasteboard = NSPasteboard.general
         let changeCount = pasteboard.changeCount
         guard changeCount != seenChangeCount else { return false }
-        seenChangeCount = changeCount
         let app = NSWorkspace.shared.frontmostApplication
         let items = pasteboard.pasteboardItems ?? []
         let offer = ClipboardOffer(changeCount: Int64(changeCount), sourceApp: app?.bundleIdentifier, items: items.map { $0.types.map(\.rawValue) })
-        guard let plan = engine.clipboardPlan(offer: offer) else { return true } // concealed, transient, ignored app...
+        let plan = engine.clipboardPlan(offer: offer) // nil: concealed, transient, ignored app...
         // Read only the planned types, on the main thread where the
         // pasteboard was offered; everything after happens on the queue.
-        let raw: [[(String, Data)]] = zip(items, plan).map { item, types in
+        let raw: [[(String, Data)]] = zip(items, plan ?? []).map { item, types in
             types.compactMap { type in item.data(forType: .init(type)).map { (type, $0) } }
         }
+        // Apps that clear the pasteboard and then write it don't move the
+        // count again: an empty pasteboard or unreadable data is looked at
+        // again on the next checks before the change is given up.
+        // ponytail: fixed retry budget; per-type promise handling if an app needs longer.
+        let empty = items.isEmpty || (plan != nil && raw.allSatisfy(\.isEmpty))
+        if empty {
+            emptyReads = (changeCount, emptyReads.changeCount == changeCount ? emptyReads.tries + 1 : 1)
+            if emptyReads.tries <= 3 { return false }
+        }
+        seenChangeCount = changeCount
+        guard plan != nil, !empty else { return true }
         let (engine, settings) = (engine, settings)
         let (sourceApp, sourceName) = (app?.bundleIdentifier, app?.localizedName)
         queue.async {

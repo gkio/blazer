@@ -7,8 +7,8 @@ let realtimeURL = URL(string: "wss://api.openai.com/v1/realtime?intent=transcrip
 let transcribeModel = "gpt-transcribe"            // best OpenAI STT; full 11.6 min verified with chunking. (gpt-live-transcribe streams
                                                    // words but returns final text ~0.2 s later and drops audio sent faster than real time)
 let translateURL = URL(string: "https://chatgpt.com/backend-api/codex/responses")!  // Codex endpoint: billed to ChatGPT plan
-let textModel = "gpt-6-astra"                      // edit, clean-up, translate: best model on the plan. With rules only
-                                                   // (no word lists) it was the one that judged fillers right (~2 s)
+/// The one Codex model for everything: assistant (Quick AI, Chat) and dictation edit/clean-up/translate.
+public let codexModel = "gpt-6.3-astra"
 let languages: [(name: String, code: String)] = [("English", "en"), ("Greek", "el"), ("Russian", "ru")]
 let hotkeyCode: UInt16 = 54                        // Right Command (hold = dictate; + Shift = Edit selection)
 let doubleTapWindow: TimeInterval = 0.35           // press shorter than this is a tap; 2nd tap must follow within it

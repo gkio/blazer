@@ -217,6 +217,21 @@ fn large_text_lives_in_a_file_but_is_searchable() {
 }
 
 #[test]
+fn a_repeated_preview_of_large_text_matches_the_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let long = format!("Report: {}", "héllo wörld ".repeat(2_000));
+    store.capture(text(1, &long), 2_000);
+    store.flush();
+    let id = store.index().entries[0].id;
+    let first = store.details(id, 100).unwrap();
+    let again = store.details(id, 100).unwrap();
+    assert_eq!(first.counts, Some((24_008, 4_001)));
+    assert_eq!(first.text.as_deref().map(|t| t.chars().count()), Some(100));
+    assert_eq!((again.text, again.counts), (first.text, first.counts));
+}
+
+#[test]
 fn history_and_data_files_are_owner_only() {
     let dir = tempfile::tempdir().unwrap();
     let store = open(dir.path());
